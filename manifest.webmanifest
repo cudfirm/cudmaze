@@ -1,21 +1,19 @@
 {
-  "name": "CUDMAZE | Lagos Online Marketplace",
+  "name": "CUDMAZE — Possibilities Live Here",
   "short_name": "CUDMAZE",
-  "description": "Shop products and services from verified Lagos sellers. Order on WhatsApp.",
-  "start_url": "./",
+  "description": "Discover, buy, sell, rent, hire, swap and promote almost anything.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffeeff",
-  "theme_color": "#7c4dff",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f1e6",
+  "theme_color": "#0b3d2e",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
+    { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Explore", "url": "/#/explore" },
+    { "name": "Profile", "url": "/#/profile" }
   ]
 }

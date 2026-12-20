@@ -1,0 +1,11 @@
+# Used ONLY for running D1 migrations from your computer:
+#   npx wrangler d1 migrations apply cudmaze-db --remote --config wrangler.migrations.toml
+# It is deliberately NOT named wrangler.toml, so Cloudflare Pages keeps managing bindings from the dashboard.
+name = "cudmaze-migrations"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cudmaze-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"

@@ -1,193 +1,132 @@
-/* CUDMAZE API: accounts, sessions, profile, saved cart.
-   Cloudflare Pages Function (catch-all for /api/*) with a D1 database bound as DB.
-   Static files are served by Pages itself; only /api/* reaches this code. */
+/* CUDMAZE API (Cloudflare Pages Function, catch-all for /api/*). D1 is bound as DB.
+   Phase 1: config, auth (Google + phone OTP), profiles, seller profiles, categories, listings (read), home feed. */
+import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId } from '../_lib/util.js';
+import * as auth from '../_lib/auth.js';
+import * as L from '../_lib/listings.js';
 
-const SESSION_DAYS = 30;
-const COOKIE = 'cm_session';
-const MAX_CART_ITEMS = 30;
-const PBKDF2_ITER = 100000; // Workers' maximum
+const HANDLE_RE = /^[a-z][a-z0-9_]{2,19}$/;
+const RESERVED = new Set(['admin', 'cudmaze', 'support', 'help', 'system', 'moderator', 'root', 'api']);
 
-const enc = new TextEncoder();
-const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const fromHex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
-
-function json(data, status = 200, extra = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
-  });
+function accountView(a, profile, seller, identities) {
+  return {
+    id: a.public_id, displayName: a.display_name, avatar: a.avatar_url, role: a.role,
+    email: a.email, phone: auth.maskPhone(a.phone), phoneVerified: !!a.phone_verified_at, emailVerified: !!a.email_verified,
+    identities: identities.map((i) => i.provider), createdAt: a.created_at,
+    profile: profile ? { handle: profile.handle, bio: profile.bio, city: profile.city, area: profile.area } : null,
+    seller: seller ? { slug: seller.slug, name: seller.name, tagline: seller.tagline, bio: seller.bio, city: seller.city, area: seller.area, market: seller.market, verification: seller.verification_status } : null,
+  };
 }
-const fail = (status, error) => json({ ok: false, error }, status);
-
-async function hashPassword(password, saltHex) {
-  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: fromHex(saltHex), iterations: PBKDF2_ITER }, key, 256);
-  return toHex(bits);
+async function loadMe(env, a) {
+  const [profile, seller, ids] = await Promise.all([
+    env.DB.prepare('SELECT * FROM profiles WHERE account_id=?').bind(a.id).first(),
+    env.DB.prepare('SELECT * FROM seller_profiles WHERE account_id=?').bind(a.id).first(),
+    env.DB.prepare('SELECT provider FROM auth_identities WHERE account_id=?').bind(a.id).all(),
+  ]);
+  return accountView(a, profile, seller, ids.results);
 }
-async function sha256(text) { return toHex(await crypto.subtle.digest('SHA-256', enc.encode(text))); }
-function safeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-}
-const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+const slugify = (s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'seller';
 
-function cookieHeader(value, maxAge, secure) {
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
-}
-function readCookie(request) {
-  const m = (request.headers.get('Cookie') || '').match(new RegExp('(?:^|; )' + COOKIE + '=([a-f0-9]+)'));
-  return m ? m[1] : null;
-}
+async function route(request, env) {
+  const url = new URL(request.url); const secure = url.protocol === 'https:';
+  const path = url.pathname.replace(/\/+$/, ''); const method = request.method; const q = url.searchParams;
+  const isWrite = method !== 'GET' && method !== 'HEAD';
+  let body = {};
+  if (isWrite) { csrfCheck(request, url); body = await readJson(request); }
+  const account = await auth.currentAccount(env, request);
 
-async function startSession(env, userId, secure) {
-  const raw = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  const exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)')
-    .bind(await sha256(raw), userId, exp).run();
-  return cookieHeader(raw, SESSION_DAYS * 86400, secure);
-}
+  /* ── public config ── */
+  if (path === '/api/config' && method === 'GET')
+    return json({ ok: true, auth: { google: auth.googleConfigured(env), phone: !!auth.otpProvider(env) }, currency: 'NGN' });
 
-async function currentUser(env, request) {
-  const raw = readCookie(request);
-  if (!raw) return null;
-  const now = Math.floor(Date.now() / 1000);
-  return await env.DB.prepare(
-    `SELECT u.id, u.username, u.mobile, u.full_name, u.address FROM sessions s
-     JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`)
-    .bind(await sha256(raw), now).first();
-}
-
-const publicUser = (u) => ({ username: u.username, mobile: u.mobile, fullName: u.full_name, address: u.address });
-
-async function getCart(env, userId) {
-  const row = await env.DB.prepare('SELECT items FROM carts WHERE user_id = ?').bind(userId).first();
-  try { return row ? JSON.parse(row.items) : []; } catch { return []; }
-}
-
-function sanitizeCart(items) {
-  if (!Array.isArray(items)) return null;
-  if (items.length > MAX_CART_ITEMS) return null;
-  const out = [];
-  for (const it of items) {
-    const qty = Math.floor(Number(it.qty));
-    const id = clean(it.id, 80);
-    if (!id || !(qty >= 1 && qty <= 99)) return null;
-    const price = it.price === '' || it.price == null ? '' : String(Math.max(0, Number(it.price)) || '');
-    out.push({
-      id, name: clean(it.name, 120), price, qty,
-      variation: clean(it.variation, 160), image: clean(it.image, 200),
-    });
+  /* ── auth ── */
+  if (path === '/api/auth/me' && method === 'GET') return json({ ok: true, account: account ? await loadMe(env, account) : null });
+  if (path === '/api/auth/logout' && method === 'POST') { await auth.endSession(env, request); return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(secure) }); }
+  if (path === '/api/auth/phone/start' && method === 'POST') return json({ ok: true, ...(await auth.phoneStart(env, request, body.phone)) });
+  if (path === '/api/auth/phone/verify' && method === 'POST') {
+    const r = await auth.phoneVerify(env, request, body.phone, body.code, account, secure);
+    const acc = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(r.accountId).first();
+    return json({ ok: true, created: r.created, account: await loadMe(env, acc) }, 200, r.cookie ? { 'Set-Cookie': r.cookie } : {});
   }
-  return out;
-}
-
-async function tooManyFailures(env, key) {
-  const now = Math.floor(Date.now() / 1000);
-  const row = await env.DB.prepare('SELECT failures, window_start FROM login_attempts WHERE key = ?').bind(key).first();
-  return !!(row && now - row.window_start < 900 && row.failures >= 5);
-}
-async function recordFailure(env, key) {
-  const now = Math.floor(Date.now() / 1000);
-  await env.DB.prepare(
-    `INSERT INTO login_attempts (key, failures, window_start) VALUES (?1,1,?2)
-     ON CONFLICT(key) DO UPDATE SET
-       failures = CASE WHEN ?2 - window_start >= 900 THEN 1 ELSE failures + 1 END,
-       window_start = CASE WHEN ?2 - window_start >= 900 THEN ?2 ELSE window_start END`)
-    .bind(key, now).run();
-}
-
-const USERNAME_RE = /^(?![0-9])[a-zA-Z0-9_]{3,20}$/;
-const MOBILE_RE = /^\+?\d{7,15}$/;
-
-async function handle(request, env) {
-  const url = new URL(request.url);
-  const secure = url.protocol === 'https:';
-  const path = url.pathname.replace(/\/+$/, '');
-  const method = request.method;
-
-  if (method !== 'GET' && method !== 'HEAD') {
-    // CSRF guard: same-origin browser requests with a JSON body only.
-    const origin = request.headers.get('Origin');
-    if (origin && origin !== url.origin) return fail(403, 'Cross-site request blocked.');
-    if (!(request.headers.get('Content-Type') || '').includes('application/json')) return fail(415, 'JSON required.');
+  if (path === '/api/auth/google/start' && method === 'GET') {
+    const to = await auth.googleStart(env, request, url, account);
+    return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store' } });
   }
-  const body = method === 'GET' ? {} : await request.json().catch(() => null);
-  if (body === null) return fail(400, 'Invalid request.');
-
-  if (path === '/api/register' && method === 'POST') {
-    const username = clean(body.username, 20), mobile = clean(body.mobile, 20).replace(/[\s-]/g, ''), password = String(body.password || '');
-    if (!USERNAME_RE.test(username)) return fail(400, 'Username must be 3–20 letters, numbers or underscores and cannot start with a number.');
-    if (!MOBILE_RE.test(mobile)) return fail(400, 'Enter a valid mobile number, e.g. +2348012345678.');
-    if (password.length < 8 || password.length > 64) return fail(400, 'Password must be 8–64 characters.');
-    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
-    const hash = await hashPassword(password, salt);
+  if (path === '/api/auth/google/callback' && method === 'GET') {
     try {
-      const r = await env.DB.prepare('INSERT INTO users (username, mobile, pw_hash, pw_salt, created_at) VALUES (?,?,?,?,?)')
-        .bind(username, mobile, hash, salt, Math.floor(Date.now() / 1000)).run();
-      const id = r.meta.last_row_id;
-      await env.DB.prepare('INSERT INTO carts (user_id, items, updated_at) VALUES (?,?,?)').bind(id, '[]', Math.floor(Date.now() / 1000)).run();
-      const cookie = await startSession(env, id, secure);
-      return json({ ok: true, user: { username, mobile, fullName: '', address: '' }, cart: [] }, 201, { 'Set-Cookie': cookie });
+      const r = await auth.googleCallback(env, request, url, secure);
+      const h = new Headers({ Location: r.returnTo || '/', 'Cache-Control': 'no-store' }); if (r.cookie) h.append('Set-Cookie', r.cookie);
+      return new Response(null, { status: 302, headers: h });
     } catch (e) {
-      if (String(e).includes('UNIQUE')) return fail(409, 'That username is already taken.');
-      throw e;
+      const msg = e instanceof HttpError ? e.message : 'Google sign-in failed.';
+      return new Response(null, { status: 302, headers: { Location: '/#/signin?error=' + encodeURIComponent(msg), 'Cache-Control': 'no-store' } });
     }
   }
 
-  if (path === '/api/login' && method === 'POST') {
-    const username = clean(body.username, 20), password = String(body.password || '');
-    const key = 'u:' + username.toLowerCase();
-    if (await tooManyFailures(env, key)) return fail(429, 'Too many attempts. Please wait 15 minutes and try again.');
-    const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-    // Always hash, so unknown users take as long as wrong passwords.
-    const hash = await hashPassword(password, u ? u.pw_salt : '00'.repeat(16));
-    if (!u || !safeEqual(hash, u.pw_hash)) { await recordFailure(env, key); return fail(401, 'Incorrect username or password.'); }
-    await env.DB.prepare('DELETE FROM login_attempts WHERE key = ?').bind(key).run();
-    const cookie = await startSession(env, u.id, secure);
-    return json({ ok: true, user: publicUser(u), cart: await getCart(env, u.id) }, 200, { 'Set-Cookie': cookie });
+  /* ── public catalogue ── */
+  if (path === '/api/categories' && method === 'GET') return json({ ok: true, categories: await L.categoriesWithCounts(env) });
+  if (path === '/api/home' && method === 'GET') return json({ ok: true, ...(await L.homeFeed(env, clean(q.get('city'), 60))) });
+  if (path === '/api/listings' && method === 'GET') {
+    const ids = (q.get('ids') || '').split(',').map((s) => s.trim()).filter((s) => /^[a-z0-9-]{3,80}$/.test(s)).slice(0, 24);
+    const num = (k) => (q.get(k) !== null && q.get(k) !== '' ? Number(q.get(k)) : NaN);
+    return json({ ok: true, ...(await L.search(env, {
+      q: q.get('q'), category: q.get('category'), sub: q.get('sub'), city: q.get('city'), seller: q.get('seller'), sort: q.get('sort'),
+      types: (q.get('type') || '').split(',').filter(Boolean), ids: q.get('ids') ? ids : null, limit: q.get('limit'), page: q.get('page'), minPrice: num('min'), maxPrice: num('max'),
+    })) });
+  }
+  let m;
+  if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})$/)) && method === 'GET') return json({ ok: true, listing: await L.detail(env, m[1], account) });
+  if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})\/view$/)) && method === 'POST') {
+    const ip = await sha256(clientIp(request));
+    if (await rateLimit(env, `view:${m[1]}:${ip}`, 1, 1800)) {
+      await env.DB.prepare(`UPDATE listings SET views=views+1 WHERE public_id=? AND status IN ('active','expiring_soon') AND expires_at>?`).bind(m[1], nowSec()).run();
+    }
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/sellers\/([a-z0-9-]{2,80})$/)) && method === 'GET') return json({ ok: true, seller: await L.sellerPublic(env, m[1]) });
+
+  /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
+  auth.requireAccount(account);
+
+  if (path === '/api/me/profile' && method === 'PUT') {
+    const name = clean(body.displayName, 60); const bio = clean(body.bio, 300);
+    const city = clean(body.city, 60), area = clean(body.area, 60);
+    const keepHandle = body.handle === undefined; // omitted = leave unchanged; empty string = clear
+    let handle = keepHandle || body.handle === '' ? null : String(body.handle).toLowerCase().trim();
+    if (!name) return fail(400, 'Please enter your name.');
+    if (handle !== null && (!HANDLE_RE.test(handle) || RESERVED.has(handle))) return fail(400, 'Username must be 3–20 characters: lowercase letters, numbers or underscores, starting with a letter.');
+    try {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE accounts SET display_name=? WHERE id=?').bind(name, account.id),
+        env.DB.prepare('UPDATE profiles SET handle=CASE WHEN ?6 THEN handle ELSE ?1 END, bio=?2, city=?3, area=?4, updated_at=?5 WHERE account_id=?7').bind(handle, bio, city, area, nowSec(), keepHandle ? 1 : 0, account.id),
+      ]);
+    } catch (e) { if (String(e).includes('UNIQUE')) return fail(409, 'That username is taken.'); throw e; }
+    return json({ ok: true, account: await loadMe(env, { ...account, display_name: name }) });
   }
 
-  if (path === '/api/logout' && method === 'POST') {
-    const raw = readCookie(request);
-    if (raw) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(raw)).run();
-    return json({ ok: true }, 200, { 'Set-Cookie': cookieHeader('', 0, secure) });
+  if (path === '/api/me/seller' && (method === 'POST' || method === 'PUT')) {
+    const name = clean(body.name, 60); if (name.length < 2) return fail(400, 'Please enter your shop or seller name.');
+    const f = { tagline: clean(body.tagline, 100), bio: clean(body.bio, 600), city: clean(body.city, 60), area: clean(body.area, 60), market: clean(body.market, 80) };
+    const existing = await env.DB.prepare('SELECT id FROM seller_profiles WHERE account_id=?').bind(account.id).first();
+    if (method === 'POST') {
+      if (existing) return fail(409, 'You already have a seller profile.');
+      const base = slugify(name); let slug = base, n = 1;
+      while (await env.DB.prepare('SELECT 1 FROM seller_profiles WHERE slug=?').bind(slug).first()) slug = `${base}-${++n}${n > 5 ? shortId(3) : ''}`;
+      await env.DB.prepare(`INSERT INTO seller_profiles (slug,account_id,name,tagline,bio,city,area,market,source,created_at) VALUES (?,?,?,?,?,?,?,?, 'user', ?)`)
+        .bind(slug, account.id, name, f.tagline, f.bio, f.city, f.area, f.market, nowSec()).run();
+    } else {
+      if (!existing) return fail(404, 'Create a seller profile first.');
+      await env.DB.prepare('UPDATE seller_profiles SET name=?, tagline=?, bio=?, city=?, area=?, market=? WHERE account_id=?').bind(name, f.tagline, f.bio, f.city, f.area, f.market, account.id).run();
+    }
+    return json({ ok: true, account: await loadMe(env, account) }, method === 'POST' ? 201 : 200);
   }
-
-  const user = await currentUser(env, request);
-
-  if (path === '/api/me' && method === 'GET') {
-    if (!user) return json({ ok: true, user: null, cart: [] });
-    return json({ ok: true, user: publicUser(user), cart: await getCart(env, user.id) });
-  }
-  if (!user) return fail(401, 'Please sign in.');
-
-  if (path === '/api/me' && method === 'PUT') {
-    const fullName = clean(body.fullName, 80), address = clean(body.address, 240), mobile = clean(body.mobile, 20).replace(/[\s-]/g, '');
-    if (!MOBILE_RE.test(mobile)) return fail(400, 'Enter a valid mobile number, e.g. +2348012345678.');
-    await env.DB.prepare('UPDATE users SET full_name = ?, address = ?, mobile = ? WHERE id = ?').bind(fullName, address, mobile, user.id).run();
-    return json({ ok: true, user: { username: user.username, mobile, fullName, address } });
-  }
-
-  if (path === '/api/cart' && method === 'PUT') {
-    const items = sanitizeCart(body.items);
-    if (!items) return fail(400, 'Invalid cart.');
-    await env.DB.prepare(
-      `INSERT INTO carts (user_id, items, updated_at) VALUES (?,?,?)
-       ON CONFLICT(user_id) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at`)
-      .bind(user.id, JSON.stringify(items), Math.floor(Date.now() / 1000)).run();
-    return json({ ok: true, cart: items });
-  }
-
   return fail(404, 'Not found.');
 }
 
-const NO_DB = 'Accounts are not available right now. You can still buy over WhatsApp.';
-
-export async function onRequest(context) {
-  const { request, env } = context;
-  if (!env.DB) return fail(503, NO_DB); // D1 not bound yet: site keeps working as guest/WhatsApp shop
-  try { return await handle(request, env); }
-  catch (e) { console.error(e); return fail(500, 'Something went wrong. Please try again.'); }
+export async function onRequest({ request, env }) {
+  if (!env.DB) return fail(503, 'The database is not connected yet. See DEPLOY.md.');
+  try { return await route(request, env); }
+  catch (e) {
+    if (e instanceof HttpError) return fail(e.status, e.message);
+    console.error(e); return fail(500, 'Something went wrong. Please try again.');
+  }
 }

@@ -6,6 +6,8 @@
     "test": "node tests/run.mjs",
     "test:api": "node tests/run.mjs api",
     "test:listings": "node tests/run.mjs listings",
+    "test:buyer": "node tests/run.mjs buyer",
+    "test:buyer-ui": "node tests/run.mjs buyer-ui",
     "test:wizard": "node tests/run.mjs wizard",
     "test:browser": "node tests/run.mjs browser",
     "test:hardening": "node tests/run.mjs hardening",

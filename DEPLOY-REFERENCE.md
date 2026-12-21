@@ -102,3 +102,8 @@ Then open `#/admin` (also linked from your profile). Non-staff get a plain "page
 - Ideas, brands/businesses, and anything matching the starter content filter are held for review; others go live at once.
 - Three independent reports hold a listing for review, but never one an admin has already approved.
 - Expired listings leave search the moment time is up (checked on every read). Renewals and reminders are Phase 2C.
+
+## 11. Phase 2B setup (buyer tools)
+**Database:** apply `migrations/0005_buyer_tools.sql` (console: `database-setup/STEP-5-buyer-tools.sql`). It only adds six tables (`favourites`, `collections`, `collection_items`, `cart_items`, `follows`, `saved_searches`) and is safe to run twice.
+**No new secrets, bindings or Cloudflare settings are needed.**
+**Behaviour to know:** favourites and the cart work without an account (kept in the browser) and move into the account at first sign-in. Only items *for sale* with a fixed price can go in the cart; rentals, services and swaps are contacted directly. Checkout and payment are Phase 4: until then the cart gives each seller a ready-written WhatsApp order message.

@@ -4,6 +4,7 @@ import { state, recent } from './state.js';
 import { mosaic, skeletons, emptyState, chip, avatar, toast, listingCard } from './ui.js';
 import { SECTIONS, COMING } from './sections.js';
 import { reportSheet } from './views-sell.js';
+import { buyerBlock, followButton, saveSearchButton } from './views-buyer.js';
 
 const TYPES = [['sale', 'For sale'], ['rent', 'Rent'], ['lease', 'Lease'], ['hire', 'Hire'], ['booking', 'Book'], ['exchange', 'Swap'], ['free', 'Free'], ['wanted', 'Wanted']];
 
@@ -39,7 +40,7 @@ export function resultsView(root, { title, text, tone = 'jade', ic, fixed = {}, 
   const qIn = h('input', { type: 'search', value: f.q, placeholder: 'Filter these results…', 'aria-label': 'Search within results', style: { display: 'none' } });
   root.append(h('div', { class: 'wrap view-in' },
     h('div', { class: 'page-head' }, ic && h('span', { class: `eyebrow tone-${tone}`, style: { color: 'var(--t)' } }, h('i', { class: `bi bi-${ic}` }), ' Experience'), h('h1', null, title), text && h('p', null, text)),
-    h('div', { class: 'filters' }, catBar, typeBar), h('div', { class: 'meta-row' }, count, sort), grid, sentinel));
+    h('div', { class: 'filters' }, catBar, typeBar), h('div', { class: 'meta-row' }, h('div', { class: 'mr-l' }, count, !Object.keys(fixed).length && saveSearchButton(() => ({ q: f.q, category: f.category, type: f.type.join(','), sort: f.sort }))), sort), grid, sentinel));
   bars(); load(); io.observe(sentinel);
   return () => io.disconnect();
 }
@@ -62,7 +63,7 @@ export async function listingView(root, id) {
   root.append(h('div', { class: 'wrap' }, h('div', { class: 'detail' }, h('div', { class: 'sk', style: { aspectRatio: '4/3', borderRadius: '28px' } }), h('div', { class: 'sk', style: { height: '320px', borderRadius: '20px' } }))));
   let L; try { L = (await api('/listings/' + encodeURIComponent(id))).listing; } catch (e) { clear(root); return root.append(h('div', { class: 'wrap' }, emptyState({ icon: 'search', title: e.status === 404 ? 'Listing not found' : 'Could not load listing', text: e.status === 404 ? 'It may have been removed or never existed.' : e.message, actions: [{ label: 'Browse listings', href: '#/explore' }] }))); }
   clear(root); document.title = `${L.title} — CUDMAZE`;
-  const live = L.purchasable;
+  const live = L.purchasable; const cartable = live && !L.isOwner && L.type === 'sale' && L.price?.unit === 'fixed' && L.price?.kobo > 0;
   if (live) { recent.add(L.id); api(`/listings/${L.id}/view`, { method: 'POST', body: {} }).catch(() => {}); }
   let cur = 0; const stage = h('div', { class: 'stage' }); const thumbs = h('div', { class: 'thumbs' });
   const show = (i) => { cur = i; clear(stage); stage.append(h('img', { src: L.images[i].url, alt: L.images[i].alt, width: 800, height: 600 })); [...thumbs.children].forEach((b, j) => b.setAttribute('aria-current', String(j === i))); };
@@ -81,10 +82,11 @@ export async function listingView(root, id) {
     !live && L.status === 'expired' && h('div', { class: 'banner' }, icon('exclamation-circle'), h('div', null, h('b', null, 'This listing has expired.'), h('div', null, 'It can no longer be purchased or booked. You can still read its details and browse similar listings.'))),
     !live && L.status !== 'expired' && h('div', { class: 'banner warn' }, icon('eye-slash'), h('div', null, h('b', null, 'Only you can see this listing.'), h('div', null, ({ draft: 'It is a draft.', pending_review: 'It is waiting for review.', rejected: 'It was not approved' + (L.moderation?.note ? ': ' + L.moderation.note : '.'), suspended: 'It is suspended' + (L.moderation?.note ? ': ' + L.moderation.note : '.'), archived: 'It is archived.' })[L.status] || 'It is not public.'))),
     live && L.status === 'expiring_soon' && h('div', { class: 'banner warn' }, icon('hourglass-split'), 'This listing ends soon.'),
-    L.variations.map((v) => h('div', { class: 'opt' }, h('b', null, v.name), h('div', null, v.options.map((o) => h('span', null, o))))),
+    !cartable && L.variations.map((v) => h('div', { class: 'opt' }, h('b', null, v.name), h('div', null, v.options.map((o) => h('span', null, o))))),
     facts,
     live && wa && h('a', { class: 'btn wa full', href: wa, target: '_blank', rel: 'noopener' }, icon('whatsapp'), CONTACT_LABEL[L.type]),
     live && !wa && h('p', { class: 'note' }, 'In-app chat, checkout and booking arrive in the next phases. Seller contact appears here when the seller enables it.'),
+    live && !L.isOwner && buyerBlock(L, cartable),
     h('div', { style: { display: 'flex', gap: '10px' } }, h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: share }, icon('share'), 'Share'), L.isOwner ? h('a', { class: 'btn ghost', style: { flex: 1 }, href: `#/edit/${L.id}` }, icon('pencil'), 'Edit') : (live && h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: () => reportSheet(L.id) }, icon('flag'), 'Report'))),
     h('a', { class: 'seller-card', href: `#/seller/${L.seller.slug}` }, avatar(L.seller.name, L.seller.logo), h('div', { style: { flex: 1, minWidth: 0 } }, h('b', null, L.seller.name), h('div', { class: 'note' }, L.seller.market || L.seller.city), h('span', { class: `vtag${L.seller.verification === 'verified' ? ' ok' : ''}` }, icon(L.seller.verification === 'verified' ? 'patch-check-fill' : 'person'), L.seller.verification === 'verified' ? 'Verified seller' : 'Seller')), icon('chevron-right'))));
   const gal = h('div', { class: 'gallery' }, stage, L.images.length > 1 && thumbs); const about = h('section', { class: 'about' }, h('h2', { style: { fontSize: '1.2rem', marginBottom: '8px' } }, 'About this listing'), h('p', { class: 'prose' }, L.description || 'No description provided.'));
@@ -101,7 +103,7 @@ export async function sellerView(root, slug) {
   clear(root); document.title = `${S.name} — CUDMAZE`;
   root.append(h('div', { class: 'wrap view-in', style: { marginTop: '14px' } },
     h('div', { class: 's-cover', style: S.cover ? { 'background-image': `url(${S.cover})` } : {} }),
-    h('div', { class: 's-head' }, avatar(S.name, S.logo), h('div', { style: { paddingBottom: '6px' } }, h('h1', { style: { fontSize: '1.6rem' } }, S.name), h('div', { class: 'note' }, [S.tagline, S.market || S.city].filter(Boolean).join(' · ')))),
+    h('div', { class: 's-head' }, avatar(S.name, S.logo), h('div', { style: { paddingBottom: '6px' } }, h('h1', { style: { fontSize: '1.6rem' } }, S.name), h('div', { class: 'note' }, [S.tagline, S.market || S.city].filter(Boolean).join(' · ')), h('div', { class: 'note' }, `${S.followers || 0} follower${S.followers === 1 ? '' : 's'}`)), state.account?.seller?.slug === S.slug ? null : followButton(S.slug)),
     S.bio && h('p', { class: 'prose', style: { margin: '14px 4px 0' } }, S.bio),
     h('div', { class: 'section' }, h('div', { class: 'sec-head' }, h('div', null, h('h2', null, 'Listings'), h('p', null, `${S.listingCount} active`))), S.listings.length ? mosaic(S.listings) : emptyState({ icon: 'bag', title: 'No active listings', text: 'This seller has nothing live right now.', actions: [{ label: 'Explore listings', href: '#/explore' }] }))));
 }

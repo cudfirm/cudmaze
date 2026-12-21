@@ -56,7 +56,7 @@ export function profileView(root) {
   const idRow = (ic, label, sub, ok, action) => h('div', { class: 'idrow' }, icon(ic), h('div', { class: 'grow' }, h('b', null, label), h('div', { class: 'note' }, sub)), ok ? icon('patch-check-fill', 'tone-jade') : action);
   root.append(h('div', { class: 'wrap view-in' },
     h('div', { class: 'page-head', style: { display: 'flex', gap: '16px', alignItems: 'center' } }, avatar(a.displayName, a.avatar, ''), h('div', null, h('h1', { style: { fontSize: '1.7rem' } }, a.displayName || 'Welcome'), h('p', null, [a.email, a.phone].filter(Boolean).join(' · ') || 'Complete your profile'))),
-    h('div', { class: 'quick' }, h('a', { class: 'btn', href: '#/my-listings' }, icon('card-list'), 'My listings'), h('a', { class: 'btn gold', href: '#/create/sale' }, icon('plus-lg'), 'New listing'), ['admin', 'moderator'].includes(a.role) && h('a', { class: 'btn ghost', href: '#/admin' }, icon('shield-check'), 'Moderation')),
+    h('div', { class: 'quick' }, h('a', { class: 'btn', href: '#/my-listings' }, icon('card-list'), 'My listings'), h('a', { class: 'btn ghost', href: '#/saved' }, icon('heart'), 'Saved'), h('a', { class: 'btn ghost', href: '#/cart' }, icon('bag'), 'Cart'), h('a', { class: 'btn gold', href: '#/create/sale' }, icon('plus-lg'), 'New listing'), ['admin', 'moderator'].includes(a.role) && h('a', { class: 'btn ghost', href: '#/admin' }, icon('shield-check'), 'Moderation')),
     h('div', { class: 'profile-grid' },
       h('form', { class: 'card panel', onsubmit: saveProfile }, h('h2', null, 'Your profile'),
         f('pn', 'Full name', a.displayName, { max: 60, ac: 'name' }), f('ph', 'Username', a.profile?.handle, { max: 20, ph: 'e.g. ada_obi', hint: 'Lowercase letters, numbers, underscore.' }),

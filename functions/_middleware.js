@@ -3,7 +3,7 @@
    Anything blocked here answers 404 exactly like a missing file. */
 const BLOCKED_DIRS = ['.git', '.vscode', 'legacy', 'tests', 'migrations', 'database-setup', 'scripts', 'functions', 'node_modules', 'docs'];
 const BLOCKED_FILES = new Set([
-  'audit.txt', 'deploy.md', 'deploy-reference.md', 'phase1_report.md', 'hardening_report.md', 'phase2a_report.md', 'project_recovery_audit.md', 'project_recovery_audit_addendum.md',
+  'audit.txt', 'deploy.md', 'deploy-reference.md', 'phase1_report.md', 'hardening_report.md', 'phase2a_report.md', 'phase2b_report.md', 'project_recovery_audit.md', 'project_recovery_audit_addendum.md',
   'wrangler.migrations.toml', 'package.json', 'package-lock.json', '.gitignore', '.gitattributes',
   'js/script.js', 'js/market.js', 'js/sw.js', 'css/styles.css', 'css/success.css', 'terms/read.txt', 'terms/terms.txt',
 ]);

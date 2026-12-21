@@ -1,6 +1,7 @@
 /* CUDMAZE API (Cloudflare Pages Function, catch-all for /api/*). D1 is bound as DB.
    Phase 1: config, auth (Google + phone OTP), profiles, seller profiles, categories, listings (read), home feed. */
 import * as lw from '../_lib/listing-write.js';
+import * as by from '../_lib/buyer.js';
 import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId, turnstileEnabled } from '../_lib/util.js';
 import * as auth from '../_lib/auth.js';
 import * as L from '../_lib/listings.js';
@@ -88,6 +89,13 @@ async function route(request, env) {
   }
   if ((m = path.match(/^\/api\/sellers\/([a-z0-9-]{2,80})$/)) && method === 'GET') return json({ ok: true, seller: await L.sellerPublic(env, m[1]) });
 
+  /* ── public buyer routes: shared collections, guest cart pricing ── */
+  if ((m = path.match(/^\/api\/collections\/([a-z0-9]{6,20})$/)) && method === 'GET') return json({ ok: true, collection: await by.getCollection(env, account, m[1]) });
+  if (path === '/api/cart/quote' && method === 'POST') {
+    if (!(await rateLimit(env, `quote:${await sha256(clientIp(request))}`, 120, 3600))) return fail(429, 'Too many requests. Please wait a little.');
+    return json({ ok: true, ...(await by.cartQuote(env, body.items)) });
+  }
+
   /* ── public media (R2). Only objects under listings/ are served; with no MEDIA binding this is a plain 404 ── */
   if ((m = path.match(/^\/api\/media\/(listings\/[a-zA-Z0-9][a-zA-Z0-9/_.-]{0,200})$/)) && method === 'GET') {
     if (!env.MEDIA || m[1].includes('..')) return fail(404, 'Not found.');
@@ -100,6 +108,26 @@ async function route(request, env) {
 
   /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
   auth.requireAccount(account);
+
+  /* ── buyer tools (all scoped to the signed-in account) ── */
+  if (path === '/api/me/saved' && method === 'GET') return json({ ok: true, ...(await by.savedSummary(env, account)) });
+  if (path === '/api/me/favourites' && method === 'GET') return json({ ok: true, items: await by.listFavourites(env, account) });
+  if (path === '/api/me/favourites/merge' && method === 'POST') return json({ ok: true, ...(await by.mergeFavourites(env, account, body.ids)) });
+  if ((m = path.match(/^\/api\/me\/favourites\/([a-z0-9-]{3,80})$/))) { if (method === 'PUT') return json({ ok: true, ...(await by.addFavourite(env, account, m[1])) }); if (method === 'DELETE') return json({ ok: true, ...(await by.removeFavourite(env, account, m[1])) }); }
+  if (path === '/api/me/collections' && method === 'GET') return json({ ok: true, collections: await by.listCollections(env, account) });
+  if (path === '/api/me/collections' && method === 'POST') return json({ ok: true, ...(await by.createCollection(env, account, body)) }, 201);
+  if ((m = path.match(/^\/api\/me\/collections\/for\/([a-z0-9-]{3,80})$/)) && method === 'GET') return json({ ok: true, collections: await by.collectionsFor(env, account, m[1]) });
+  if ((m = path.match(/^\/api\/me\/collections\/([a-z0-9]{6,20})$/))) { if (method === 'PUT') return json({ ok: true, ...(await by.updateCollection(env, account, m[1], body)) }); if (method === 'DELETE') return json({ ok: true, ...(await by.deleteCollection(env, account, m[1])) }); }
+  if ((m = path.match(/^\/api\/me\/collections\/([a-z0-9]{6,20})\/items\/([a-z0-9-]{3,80})$/))) { if (method === 'PUT') return json({ ok: true, ...(await by.collectionAdd(env, account, m[1], m[2])) }); if (method === 'DELETE') return json({ ok: true, ...(await by.collectionRemove(env, account, m[1], m[2])) }); }
+  if (path === '/api/cart' && method === 'GET') return json({ ok: true, ...(await by.getCart(env, account)) });
+  if (path === '/api/cart/items' && method === 'POST') return json({ ok: true, ...(await by.cartAdd(env, account, body)) }, 201);
+  if (path === '/api/cart/merge' && method === 'POST') return json({ ok: true, ...(await by.cartMerge(env, account, body.items)) });
+  if ((m = path.match(/^\/api\/cart\/items\/(\d{1,12})$/))) { if (method === 'PUT') return json({ ok: true, ...(await by.cartSet(env, account, Number(m[1]), body)) }); if (method === 'DELETE') return json({ ok: true, ...(await by.cartRemove(env, account, Number(m[1]))) }); }
+  if (path === '/api/me/follows' && method === 'GET') return json({ ok: true, sellers: await by.listFollows(env, account) });
+  if ((m = path.match(/^\/api\/me\/follows\/([a-z0-9-]{2,80})$/))) { if (method === 'PUT') return json({ ok: true, ...(await by.follow(env, account, m[1])) }); if (method === 'DELETE') return json({ ok: true, ...(await by.unfollow(env, account, m[1])) }); }
+  if (path === '/api/me/saved-searches' && method === 'GET') return json({ ok: true, searches: await by.listSearches(env, account) });
+  if (path === '/api/me/saved-searches' && method === 'POST') return json({ ok: true, ...(await by.createSearch(env, account, body)) }, 201);
+  if ((m = path.match(/^\/api\/me\/saved-searches\/([a-z0-9]{6,20})$/)) && method === 'DELETE') return json({ ok: true, ...(await by.deleteSearch(env, account, m[1])) });
 
   /* ── listing management (owner only; ownership is re-checked inside every function) ── */
   if (path === '/api/me/uploads' && method === 'POST') return json({ ok: true, ...(await lw.saveUpload(env, account, request)) }, 201);

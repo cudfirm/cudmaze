@@ -3,6 +3,7 @@ import { h, icon, debounce, clear, priceText } from './dom.js';
 import { state, subscribe, theme, sidebarCollapsed } from './state.js';
 import { openCreateSheet, avatar } from './ui.js';
 import { api, qs } from './api.js';
+import { saved, onSaved } from './saved.js';
 
 const NAV = [
   { href: '#/', key: 'home', icon: 'house-door', label: 'Home' },
@@ -42,7 +43,10 @@ function buildBottom() {
 }
 function buildActions() {
   const box = document.getElementById('topactions'); clear(box); const a = state.account;
-  box.append(h('button', { class: 'icon-btn hide-m', onclick: () => theme.toggle(), 'aria-label': 'Toggle dark mode' }, icon(theme.get() === 'dark' ? 'sun' : 'moon-stars')),
+  const n = saved.cartCount();
+  box.append(h('a', { class: 'icon-btn hide-m', href: '#/saved', 'aria-label': 'Saved items' }, icon('heart')),
+    h('a', { class: 'icon-btn cartlink', href: '#/cart', 'aria-label': n ? `Cart, ${n} item${n === 1 ? '' : 's'}` : 'Cart' }, icon('bag'), n > 0 && h('span', { class: 'cnt' }, n > 99 ? '99+' : String(n))),
+    h('button', { class: 'icon-btn hide-m', onclick: () => theme.toggle(), 'aria-label': 'Toggle dark mode' }, icon(theme.get() === 'dark' ? 'sun' : 'moon-stars')),
     a ? h('a', { href: '#/profile', 'aria-label': 'Your profile', style: { display: 'grid' } }, avatar(a.displayName || a.phone, a.avatar)) : h('a', { class: 'btn', href: '#/signin', style: { minHeight: '44px', padding: '0 16px' } }, 'Sign in'));
 }
 
@@ -76,6 +80,7 @@ export function searchBox({ id, big = false } = {}) {
   return wrap;
 }
 
+onSaved(() => { if (document.getElementById('topactions')) buildActions(); });
 export function renderChrome() {
   const app = document.getElementById('app'); app.dataset.collapsed = String(sidebarCollapsed.get());
   buildSidebar(); buildBottom(); buildActions();

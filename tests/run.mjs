@@ -16,6 +16,8 @@ const PROVIDERS = { OTP_PROVIDER: 'termii', TERMII_API_KEY: 'k', TERMII_SENDER_I
 const PROFILES = [
   { name: 'api', script: 'tests/api.test.mjs', env: PROVIDERS },
   { name: 'listings', script: 'tests/listings.test.mjs', env: PROVIDERS },
+  { name: 'buyer', script: 'tests/buyer.test.mjs', env: PROVIDERS },
+  { name: 'buyer-ui', script: 'tests/buyer-ui.test.mjs', env: PROVIDERS },
   { name: 'hardening', script: 'tests/hardening.test.mjs', env: { ...PROVIDERS, TURNSTILE_SECRET: 'ts-secret', TURNSTILE_SITE_KEY: 'ts-site', TURNSTILE_VERIFY_URL: MOCK + '/siteverify', OTP_DAILY_CAP: '2' } },
   { name: 'unconfigured', script: 'tests/hardening.test.mjs', env: {} },
   { name: 'wizard', script: 'tests/wizard.test.mjs', env: PROVIDERS },

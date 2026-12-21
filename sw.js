@@ -2,7 +2,7 @@
    1. /api/* is NEVER cached or intercepted — listing expiry and permissions are decided by the server on every request.
    2. HTML is network-first so users always get the latest app; the cached copy is only an offline fallback.
    3. Static assets (css/js/fonts/img) are stale-while-revalidate. Bump VERSION to drop old caches. */
-const VERSION = 'cm-v2';
+const VERSION = 'cm-v3';
 const SHELL = ['/', '/css/app.css', '/css/icons.css', '/js/theme-init.js', '/js/app/main.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

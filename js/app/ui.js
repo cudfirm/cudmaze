@@ -1,5 +1,6 @@
 import { h, icon, priceText, clear } from './dom.js';
 import { state } from './state.js';
+import { heartButton } from './saved.js';
 
 export function toast(msg, err = false) {
   const el = h('div', { class: 'toast' + (err ? ' err' : '') }, msg); const box = document.getElementById('toasts'); box.append(el);
@@ -52,11 +53,13 @@ export function emptyState({ icon: ic = 'compass', tone = 'jade', title, text, a
 export function listingCard(it, { feat = false, row = false } = {}) {
   const soon = it.status === 'expiring_soon';
   const sub = [it.seller.name, it.area || it.city].filter(Boolean).join(' · ');
-  return h('a', { class: `card lcard${feat ? ' feat' : ''}${row ? ' wide' : ''}`, href: `#/listing/${it.id}`, 'aria-label': `${it.title}, ${priceText(it.price, it.type)}` },
-    h('div', { class: 'ph' }, it.image && h('img', { src: it.image, alt: '', loading: 'lazy', decoding: 'async', width: 600, height: 450 }),
-      h('span', { class: `badge t-${it.type}` }, it.typeLabel), soon && h('span', { class: 'badge soon' }, 'Ending soon')),
-    h('div', { class: 'body' }, h('div', { class: 'price' }, priceText(it.price, it.type), it.price?.compareAtKobo ? h('s', null, '₦' + Math.round(it.price.compareAtKobo / 100).toLocaleString('en-NG')) : null),
-      h('h3', null, it.title), h('div', { class: 'meta' }, sub)));
+  return h('div', { class: `card lcard${feat ? ' feat' : ''}${row ? ' wide' : ''}` },
+    h('a', { class: 'lc-a', href: `#/listing/${it.id}`, 'aria-label': `${it.title}, ${priceText(it.price, it.type)}` },
+      h('div', { class: 'ph' }, it.image && h('img', { src: it.image, alt: '', loading: 'lazy', decoding: 'async', width: 600, height: 450 }),
+        h('span', { class: `badge t-${it.type}` }, it.typeLabel), soon && h('span', { class: 'badge soon' }, 'Ending soon')),
+      h('div', { class: 'body' }, h('div', { class: 'price' }, priceText(it.price, it.type), it.price?.compareAtKobo ? h('s', null, '₦' + Math.round(it.price.compareAtKobo / 100).toLocaleString('en-NG')) : null),
+        h('h3', null, it.title), h('div', { class: 'meta' }, sub))),
+    heartButton(it.id));
 }
 export const mosaic = (items) => h('div', { class: 'mosaic' }, items.map((it, i) => listingCard(it, { feat: i % 9 === 0 && items.length > 5 })));
 

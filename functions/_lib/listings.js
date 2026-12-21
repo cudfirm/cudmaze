@@ -17,17 +17,17 @@ export function effectiveStatus(row, now = nowSec()) {
   return row.status;
 }
 const parse = (s, fb) => { try { return JSON.parse(s); } catch { return fb; } };
-const imgUrl = (i) => (i.storage === 'r2' ? `/api/media/${i.path}` : '/' + i.path.replace(/^\/+/, ''));
+export const imgUrl = (i) => (i.storage === 'r2' ? `/api/media/${i.path}` : '/' + i.path.replace(/^\/+/, ''));
 
-const COLS = `l.id, l.public_id, l.title, l.description, l.listing_type, l.price_kobo, l.price_unit, l.compare_at_kobo, l.negotiable,
+export const COLS = `l.id, l.public_id, l.title, l.description, l.listing_type, l.price_kobo, l.price_unit, l.compare_at_kobo, l.negotiable,
   l.location_city, l.location_area, l.details, l.variations, l.contact_prefs, l.status, l.moderation, l.moderation_note, l.published_at, l.expires_at, l.views, l.source,
   c.slug AS cat_slug, c.name AS cat_name, c.icon AS cat_icon, c.tone AS cat_tone, sc.slug AS sub_slug, sc.name AS sub_name,
   sp.slug AS seller_slug, sp.name AS seller_name, sp.logo_path AS seller_logo, sp.verification_status AS seller_verification,
   sp.market AS seller_market, sp.whatsapp AS seller_whatsapp,
   (SELECT i.storage||'|'||i.path FROM listing_images i WHERE i.listing_id=l.id ORDER BY i.sort_order, i.id LIMIT 1) AS cover`;
-const FROM = `FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id JOIN categories c ON c.id=l.category_id LEFT JOIN subcategories sc ON sc.id=l.subcategory_id`;
+export const FROM = `FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id JOIN categories c ON c.id=l.category_id LEFT JOIN subcategories sc ON sc.id=l.subcategory_id`;
 
-function card(r, now) {
+export function card(r, now) {
   const [st, path] = (r.cover || '').split('|');
   const status = effectiveStatus(r, now);
   return {
@@ -135,6 +135,6 @@ export async function sellerPublic(env, slug) {
   const listings = await search(env, { seller: slug, limit: 24 });
   return {
     slug: s.slug, name: s.name, tagline: s.tagline, bio: s.bio, logo: s.logo_path ? '/' + s.logo_path : null, cover: s.cover_path ? '/' + s.cover_path : null,
-    city: s.city, area: s.area, market: s.market, verification: s.verification_status, memberSince: s.created_at, listingCount: listings.total, listings: listings.items, hasMore: listings.hasMore,
+    city: s.city, area: s.area, market: s.market, verification: s.verification_status, memberSince: s.created_at, followers: (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE seller_id=?').bind(s.id).first()).n, listingCount: listings.total, listings: listings.items, hasMore: listings.hasMore,
   };
 }

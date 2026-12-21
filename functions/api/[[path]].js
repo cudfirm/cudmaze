@@ -1,6 +1,7 @@
 /* CUDMAZE API (Cloudflare Pages Function, catch-all for /api/*). D1 is bound as DB.
    Phase 1: config, auth (Google + phone OTP), profiles, seller profiles, categories, listings (read), home feed. */
-import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId } from '../_lib/util.js';
+import * as lw from '../_lib/listing-write.js';
+import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId, turnstileEnabled } from '../_lib/util.js';
 import * as auth from '../_lib/auth.js';
 import * as L from '../_lib/listings.js';
 
@@ -31,17 +32,20 @@ async function route(request, env) {
   const path = url.pathname.replace(/\/+$/, ''); const method = request.method; const q = url.searchParams;
   const isWrite = method !== 'GET' && method !== 'HEAD';
   let body = {};
-  if (isWrite) { csrfCheck(request, url); body = await readJson(request); }
+  const isUpload = method === 'POST' && path === '/api/me/uploads'; // binary body: Origin is still enforced, JSON content-type is not
+  if (isUpload) { const o = request.headers.get('Origin'); if (o && o !== url.origin) throw new HttpError(403, 'Cross-site request blocked.'); }
+  else if (isWrite) { csrfCheck(request, url); body = await readJson(request); }
   const account = await auth.currentAccount(env, request);
 
   /* ── public config ── */
   if (path === '/api/config' && method === 'GET')
-    return json({ ok: true, auth: { google: auth.googleConfigured(env), phone: !!auth.otpProvider(env) }, currency: 'NGN' });
+    return json({ ok: true, auth: { google: auth.googleConfigured(env), phone: !!auth.otpProvider(env), turnstileSiteKey: turnstileEnabled(env) ? env.TURNSTILE_SITE_KEY : null }, currency: 'NGN',
+      packages: (await env.DB.prepare(`SELECT duration_days AS days, price_kobo AS priceKobo FROM listing_packages WHERE kind='listing' AND active=1 ORDER BY duration_days`).all()).results });
 
   /* ── auth ── */
   if (path === '/api/auth/me' && method === 'GET') return json({ ok: true, account: account ? await loadMe(env, account) : null });
   if (path === '/api/auth/logout' && method === 'POST') { await auth.endSession(env, request); return json({ ok: true }, 200, { 'Set-Cookie': auth.clearCookie(secure) }); }
-  if (path === '/api/auth/phone/start' && method === 'POST') return json({ ok: true, ...(await auth.phoneStart(env, request, body.phone)) });
+  if (path === '/api/auth/phone/start' && method === 'POST') return json({ ok: true, ...(await auth.phoneStart(env, request, body.phone, body.turnstileToken)) });
   if (path === '/api/auth/phone/verify' && method === 'POST') {
     const r = await auth.phoneVerify(env, request, body.phone, body.code, account, secure);
     const acc = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(r.accountId).first();
@@ -84,8 +88,36 @@ async function route(request, env) {
   }
   if ((m = path.match(/^\/api\/sellers\/([a-z0-9-]{2,80})$/)) && method === 'GET') return json({ ok: true, seller: await L.sellerPublic(env, m[1]) });
 
+  /* ── public media (R2). Only objects under listings/ are served; with no MEDIA binding this is a plain 404 ── */
+  if ((m = path.match(/^\/api\/media\/(listings\/[a-zA-Z0-9][a-zA-Z0-9/_.-]{0,200})$/)) && method === 'GET') {
+    if (!env.MEDIA || m[1].includes('..')) return fail(404, 'Not found.');
+    const obj = await env.MEDIA.get(m[1]); if (!obj) return fail(404, 'Not found.');
+    const type = obj.httpMetadata?.contentType || '';
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) return fail(404, 'Not found.'); // never serve anything that is not a vetted image
+    return new Response(obj.body, { headers: { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400' } });
+  }
+  if (path.startsWith('/api/media/')) return fail(404, 'Not found.');
+
   /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
   auth.requireAccount(account);
+
+  /* ── listing management (owner only; ownership is re-checked inside every function) ── */
+  if (path === '/api/me/uploads' && method === 'POST') return json({ ok: true, ...(await lw.saveUpload(env, account, request)) }, 201);
+  if (path === '/api/me/listings' && method === 'GET') return json({ ok: true, listings: await lw.myListings(env, account) });
+  if (path === '/api/me/listings' && method === 'POST') return json({ ok: true, ...(await lw.createListing(env, account, body)) }, 201);
+  if ((m = path.match(/^\/api\/me\/listings\/([a-z0-9]{6,20})$/))) {
+    if (method === 'GET') return json({ ok: true, listing: await lw.myListing(env, account, m[1]) });
+    if (method === 'PUT') return json({ ok: true, ...(await lw.updateListing(env, account, m[1], body)) });
+    if (method === 'DELETE') return json({ ok: true, ...(await lw.removeListing(env, account, m[1])) });
+  }
+  if ((m = path.match(/^\/api\/listings\/([a-z0-9]{6,20})\/report$/)) && method === 'POST') return json({ ok: true, ...(await lw.reportListing(env, account, m[1], body)) });
+  /* ── staff only (404 for everyone else) ── */
+  if (path.startsWith('/api/admin/')) {
+    lw.requireStaff(account);
+    if (path === '/api/admin/queue' && method === 'GET') return json({ ok: true, ...(await lw.adminQueue(env)) });
+    if ((m = path.match(/^\/api\/admin\/listings\/([a-z0-9]{6,20})\/moderate$/)) && method === 'POST') return json(await lw.moderate(env, account, m[1], body));
+    if ((m = path.match(/^\/api\/admin\/reports\/(\d{1,12})\/dismiss$/)) && method === 'POST') return json(await lw.dismissReport(env, account, Number(m[1])));
+  }
 
   if (path === '/api/me/profile' && method === 'PUT') {
     const name = clean(body.displayName, 60); const bio = clean(body.bio, 300);
@@ -106,6 +138,7 @@ async function route(request, env) {
   if (path === '/api/me/seller' && (method === 'POST' || method === 'PUT')) {
     const name = clean(body.name, 60); if (name.length < 2) return fail(400, 'Please enter your shop or seller name.');
     const f = { tagline: clean(body.tagline, 100), bio: clean(body.bio, 600), city: clean(body.city, 60), area: clean(body.area, 60), market: clean(body.market, 80) };
+    let wa = null; if (body.whatsapp) { const p = auth.normalisePhone(String(body.whatsapp)); if (!p) return fail(400, 'Enter a valid WhatsApp number.'); wa = p.replace(/^\+/, ''); }
     const existing = await env.DB.prepare('SELECT id FROM seller_profiles WHERE account_id=?').bind(account.id).first();
     if (method === 'POST') {
       if (existing) return fail(409, 'You already have a seller profile.');
@@ -113,9 +146,10 @@ async function route(request, env) {
       while (await env.DB.prepare('SELECT 1 FROM seller_profiles WHERE slug=?').bind(slug).first()) slug = `${base}-${++n}${n > 5 ? shortId(3) : ''}`;
       await env.DB.prepare(`INSERT INTO seller_profiles (slug,account_id,name,tagline,bio,city,area,market,source,created_at) VALUES (?,?,?,?,?,?,?,?, 'user', ?)`)
         .bind(slug, account.id, name, f.tagline, f.bio, f.city, f.area, f.market, nowSec()).run();
+      if (wa) await env.DB.prepare('UPDATE seller_profiles SET whatsapp=? WHERE account_id=?').bind(wa, account.id).run();
     } else {
       if (!existing) return fail(404, 'Create a seller profile first.');
-      await env.DB.prepare('UPDATE seller_profiles SET name=?, tagline=?, bio=?, city=?, area=?, market=? WHERE account_id=?').bind(name, f.tagline, f.bio, f.city, f.area, f.market, account.id).run();
+      await env.DB.prepare('UPDATE seller_profiles SET name=?, tagline=?, bio=?, city=?, area=?, market=?, whatsapp=COALESCE(?, whatsapp) WHERE account_id=?').bind(name, f.tagline, f.bio, f.city, f.area, f.market, wa, account.id).run();
     }
     return json({ ok: true, account: await loadMe(env, account) }, method === 'POST' ? 201 : 200);
   }

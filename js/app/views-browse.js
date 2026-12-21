@@ -3,6 +3,7 @@ import { api, qs } from './api.js';
 import { state, recent } from './state.js';
 import { mosaic, skeletons, emptyState, chip, avatar, toast, listingCard } from './ui.js';
 import { SECTIONS, COMING } from './sections.js';
+import { reportSheet } from './views-sell.js';
 
 const TYPES = [['sale', 'For sale'], ['rent', 'Rent'], ['lease', 'Lease'], ['hire', 'Hire'], ['booking', 'Book'], ['exchange', 'Swap'], ['free', 'Free'], ['wanted', 'Wanted']];
 
@@ -73,23 +74,24 @@ export async function listingView(root, id) {
     (L.area || L.city) && h('div', null, icon('geo-alt'), [L.area, L.city].filter(Boolean).join(', ')),
     h('div', null, icon('tag'), `${L.category.name}${L.subcategory ? ' › ' + L.subcategory.name : ''}`),
     L.negotiable && h('div', null, icon('chat-quote'), 'Price is negotiable'),
-    live ? h('div', null, icon('clock'), `Listed until ${dateText(L.expiresAt)} · ${timeLeft(L.expiresAt)}`) : h('div', null, icon('clock-history'), `Expired ${dateText(L.expiresAt)}`));
+    live ? h('div', null, icon('clock'), `Listed until ${dateText(L.expiresAt)} · ${timeLeft(L.expiresAt)}`) : L.expiresAt ? h('div', null, icon('clock-history'), `${L.status === 'expired' ? 'Expired' : 'Ends'} ${dateText(L.expiresAt)}`) : null);
   const buy = h('div', { class: 'buy' }, h('div', { class: 'card' },
     h('div', null, h('span', { class: `badge t-${L.type}`, style: { position: 'static', display: 'inline-block', marginBottom: '10px' } }, L.typeLabel), h('h1', null, L.title)),
     h('div', { class: 'big-price' }, priceText(L.price, L.type), L.price?.compareAtKobo ? h('s', null, naira(L.price.compareAtKobo)) : null),
-    !live && h('div', { class: 'banner' }, icon('exclamation-circle'), h('div', null, h('b', null, 'This listing has expired.'), h('div', null, 'It can no longer be purchased or booked. You can still read its details and browse similar listings.'))),
+    !live && L.status === 'expired' && h('div', { class: 'banner' }, icon('exclamation-circle'), h('div', null, h('b', null, 'This listing has expired.'), h('div', null, 'It can no longer be purchased or booked. You can still read its details and browse similar listings.'))),
+    !live && L.status !== 'expired' && h('div', { class: 'banner warn' }, icon('eye-slash'), h('div', null, h('b', null, 'Only you can see this listing.'), h('div', null, ({ draft: 'It is a draft.', pending_review: 'It is waiting for review.', rejected: 'It was not approved' + (L.moderation?.note ? ': ' + L.moderation.note : '.'), suspended: 'It is suspended' + (L.moderation?.note ? ': ' + L.moderation.note : '.'), archived: 'It is archived.' })[L.status] || 'It is not public.'))),
     live && L.status === 'expiring_soon' && h('div', { class: 'banner warn' }, icon('hourglass-split'), 'This listing ends soon.'),
     L.variations.map((v) => h('div', { class: 'opt' }, h('b', null, v.name), h('div', null, v.options.map((o) => h('span', null, o))))),
     facts,
     live && wa && h('a', { class: 'btn wa full', href: wa, target: '_blank', rel: 'noopener' }, icon('whatsapp'), CONTACT_LABEL[L.type]),
     live && !wa && h('p', { class: 'note' }, 'In-app chat, checkout and booking arrive in the next phases. Seller contact appears here when the seller enables it.'),
-    h('div', { style: { display: 'flex', gap: '10px' } }, h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: share }, icon('share'), 'Share')),
+    h('div', { style: { display: 'flex', gap: '10px' } }, h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: share }, icon('share'), 'Share'), L.isOwner ? h('a', { class: 'btn ghost', style: { flex: 1 }, href: `#/edit/${L.id}` }, icon('pencil'), 'Edit') : (live && h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: () => reportSheet(L.id) }, icon('flag'), 'Report'))),
     h('a', { class: 'seller-card', href: `#/seller/${L.seller.slug}` }, avatar(L.seller.name, L.seller.logo), h('div', { style: { flex: 1, minWidth: 0 } }, h('b', null, L.seller.name), h('div', { class: 'note' }, L.seller.market || L.seller.city), h('span', { class: `vtag${L.seller.verification === 'verified' ? ' ok' : ''}` }, icon(L.seller.verification === 'verified' ? 'patch-check-fill' : 'person'), L.seller.verification === 'verified' ? 'Verified seller' : 'Seller')), icon('chevron-right'))));
   const gal = h('div', { class: 'gallery' }, stage, L.images.length > 1 && thumbs); const about = h('section', { class: 'about' }, h('h2', { style: { fontSize: '1.2rem', marginBottom: '8px' } }, 'About this listing'), h('p', { class: 'prose' }, L.description || 'No description provided.'));
   const parts = [h('div', { class: 'crumbs' }, h('a', { href: '#/' }, 'Home'), '›', h('a', { href: `#/explore?category=${L.category.slug}` }, L.category.name), '›', h('span', null, L.title)), h('div', { class: 'detail' }, gal, buy, about)];
   if (L.moreFromSeller.length) parts.push(h('section', { class: 'section' }, h('div', { class: 'sec-head' }, h('h2', null, `More from ${L.seller.name}`), h('a', { class: 'more', href: `#/seller/${L.seller.slug}` }, 'View shop', icon('arrow-right'))), h('div', { class: 'row' }, L.moreFromSeller.map((i) => listingCard(i, { row: true })))));
   if (L.similar.length) parts.push(h('section', { class: 'section' }, h('div', { class: 'sec-head' }, h('h2', null, 'Similar listings')), h('div', { class: 'row' }, L.similar.map((i) => listingCard(i, { row: true })))));
-  parts.push(h('section', { class: 'section' }, h('div', { class: 'note' }, 'Reviews, favourites and report tools arrive in Phases 2–3.')));
+  parts.push(h('section', { class: 'section' }, h('div', { class: 'note' }, 'Reviews and favourites arrive in the next phases.')));
   root.append(h('div', { class: 'wrap view-in' }, parts));
 }
 

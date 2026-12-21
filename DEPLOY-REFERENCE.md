@@ -3,8 +3,9 @@
 Hosting stays **Cloudflare Pages + Pages Functions + D1**. No Supabase, no Firebase, no standalone Worker app.
 
 ## 1. Database (D1) — one time
-Your database `cudmaze-db` and its `DB` binding already exist. Phase 1 adds tables **without touching the old ones**
-(`users`, `sessions`, `carts`, `login_attempts` stay in place, unused).
+Your database `cudmaze-db` and its `DB` binding already exist. The migrations are additive (`IF NOT EXISTS` / `INSERT OR IGNORE`).
+(The production database was built from the `database-setup/` files and contains no legacy tables; if you ever have one with
+`users`/`sessions`/`carts`/`login_attempts`, they are left untouched and unused.)
 
 ```bash
 # from the project folder, after `npm i -g wrangler` (or use npx)
@@ -32,6 +33,8 @@ The site works without any of these (browse, search, listings); sign-in methods 
 | `AUTH_SECRET` (secret) | Phone OTP via Termii | any long random string; used to key-hash codes |
 | `OTP_PROVIDER` | Phone sign-in | `termii` or `twilio` |
 | `TERMII_API_KEY` (secret), `TERMII_SENDER_ID` | Termii | sender ID must be approved by Termii/NCC; optional `TERMII_BASE_URL` (your account's base URL), `TERMII_CHANNEL` (`generic` default, or `dnd`) |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` (secret) | Bot check on phone sign-in | Cloudflare Turnstile widget keys. **Set both or neither.** When set, a valid token is mandatory for `/api/auth/phone/start` |
+| `OTP_DAILY_CAP` | Spend ceiling | Max SMS codes per UTC day across the whole site (default 300). Hard stop against SMS-pumping |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (secret), `TWILIO_VERIFY_SERVICE_SID` | Twilio Verify | alternative to Termii |
 
 **Google setup:** Google Cloud Console → APIs & Services → Credentials → *Create OAuth client ID* → *Web application*.
@@ -70,3 +73,32 @@ See `tests/README.md` for the automated API and browser tests.
 * Old app archived in `legacy/` (safe to delete). Terms text files in `Terms/` are served at `#/terms` and still describe the old model — review them with counsel before payments go live.
 * Catalogue product photos are the original emoji-style placeholders; replace them when real photos exist (Phase 2 uploads).
 * Sellers imported from the original catalogue are marked **unverified** and contact via the platform WhatsApp number stored in the `settings` table (`catalogue_whatsapp`).
+
+## 8. Public files protection (Stage 1.5)
+`functions/_middleware.js` + `_routes.json` return 404 for repository/internal paths (`.git`, `legacy/`, `migrations/`, `tests/`, `DEPLOY*.md`, `audit.txt`, …) **whatever the Pages build-output directory is**.
+Trade-off: `_routes.json` sends every request through Functions, so static hits count toward the Pages Functions request quota (free plan: 100,000/day).
+Cleaner long-term fix (one-time dashboard change): move the website files into a `public/` folder, set *Build output directory* to `public`, then delete `functions/_middleware.js` and `_routes.json`.
+Do not make that change without re-testing; `functions/` must stay at the project root.
+
+## 9. Tests
+`npm install` then `npm test` (API 67 checks, hardening 38+, browser 58). `npx playwright install chromium` once for the browser profile. See `tests/README.md`.
+
+## 10. Phase 2A setup (listings, uploads, moderation)
+**a) Database — one new migration, additive only.** Apply `migrations/0004_listing_management.sql` (console users: paste `database-setup/STEP-4-listing-management.sql` **once**).
+It adds `moderation` columns to `listings` (every existing listing becomes `approved`, so nothing disappears) and the `uploads`, `reports` and `moderation_actions` tables.
+It was rehearsed on a database built from the STEP files: 52 listings stayed active. Running it twice fails safely with "duplicate column name" and changes nothing.
+Back up first if you like: `wrangler d1 export cudmaze-db --remote --output backup.sql`.
+
+**b) Photo uploads — create an R2 bucket and bind it.** Without this, everything works except photo upload (the wizard shows a clear message).
+Dashboard → R2 → *Create bucket* (e.g. `cudmaze-media`, keep it **private**) → Pages project → Settings → Functions → *R2 bucket bindings* → variable name **`MEDIA`** → that bucket (add to Production and Preview).
+Images are served only through `/api/media/…`, which allows vetted image types under `listings/` and nothing else. Limits: JPEG/PNG/WebP, 5 MB, 8 per listing, 40 uploads/hour.
+
+**c) First administrator.** Roles are never settable from the site. After you have signed in once, run (replace the email or phone):
+`wrangler d1 execute cudmaze-db --remote --command "UPDATE accounts SET role='admin' WHERE email='you@example.com'"`
+Then open `#/admin` (also linked from your profile). Non-staff get a plain "page not found".
+
+**d) What happens to listings**
+- Publishing is free for now (all packages cost 0). A package with a price waits as `pending_payment` until Phase 4.
+- Ideas, brands/businesses, and anything matching the starter content filter are held for review; others go live at once.
+- Three independent reports hold a listing for review, but never one an admin has already approved.
+- Expired listings leave search the moment time is up (checked on every read). Renewals and reminders are Phase 2C.

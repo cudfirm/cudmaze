@@ -1,8 +1,9 @@
 // Phase 1 API tests. Run against `wrangler pages dev` (see tests/README.md).
 import { execSync } from 'node:child_process';
-const B = 'http://localhost:8788', MOCK = 'http://localhost:9911';
-const W = '/home/claude/tools/node_modules/.bin/wrangler';
-const sql = (s) => execSync(`${W} d1 execute cudmaze-db --local --config /tmp/local.toml --persist-to /tmp/d1state --command "${s.replace(/"/g, '\\"')}"`, { cwd: new URL('..', import.meta.url).pathname, stdio: 'pipe' }).toString();
+import { fileURLToPath } from 'node:url';
+const B = process.env.TEST_BASE || 'http://localhost:8788', MOCK = process.env.TEST_MOCK || 'http://localhost:9911';
+const W = process.env.WRANGLER_BIN || "npx wrangler", CFG = process.env.TEST_CONFIG || '/tmp/local.toml', STATE = process.env.TEST_STATE || '/tmp/d1state';
+const sql = (s) => execSync(`${W} d1 execute cudmaze-db --local --config ${CFG} --persist-to ${STATE} --command "${s.replace(/"/g, '\\"')}"`, { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'pipe' }).toString();
 let pass = 0, failn = 0;
 const ok = (c, m) => { if (c) pass++; else { failn++; console.log('  FAIL:', m); } };
 const jar = () => { let c = ''; return { get c() { return c; }, set(r) { const s = r.headers.getSetCookie?.() || []; for (const x of s) { const [kv] = x.split(';'); if (/Max-Age=0/.test(x)) c = ''; else c = kv; } } }; };

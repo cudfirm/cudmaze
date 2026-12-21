@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { state, setAccount, refreshMe, theme } from './state.js';
 import { emptyState, toast, avatar, openSheet } from './ui.js';
 import { CREATE_ACTIONS } from './ui.js';
+import { turnstile } from './turnstile.js';
 
 function phoneFlow({ onDone, linking = false }) {
   const box = h('div', { class: 'form' }); let phone = '';
@@ -11,8 +12,9 @@ function phoneFlow({ onDone, linking = false }) {
     clear(box); err.textContent = '';
     const input = h('input', { id: 'phone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '0803 123 4567', required: true });
     const btn = h('button', { class: 'btn full', type: 'submit' }, 'Send code');
-    box.append(h('form', { class: 'form', onsubmit: async (e) => { e.preventDefault(); btn.disabled = true; err.textContent = ''; try { const r = await api('/auth/phone/start', { method: 'POST', body: { phone: input.value } }); phone = input.value; step2(r.phoneMasked); } catch (x) { err.textContent = x.message; btn.disabled = false; } } },
-      h('div', { class: 'field' }, h('label', { for: 'phone' }, 'Phone number'), input, h('small', null, 'We will text you a 6-digit code. Nigerian numbers can start with 0.')), err, btn));
+    const siteKey = state.config.auth.turnstileSiteKey; const ts = siteKey ? turnstile(siteKey) : null;
+    box.append(h('form', { class: 'form', onsubmit: async (e) => { e.preventDefault(); err.textContent = ''; if (ts && !ts.token()) { err.textContent = 'Please complete the security check first.'; return; } btn.disabled = true; try { const r = await api('/auth/phone/start', { method: 'POST', body: { phone: input.value, turnstileToken: ts ? ts.token() : undefined } }); phone = input.value; step2(r.phoneMasked); } catch (x) { err.textContent = x.message; btn.disabled = false; if (ts) ts.reset(); } } },
+      h('div', { class: 'field' }, h('label', { for: 'phone' }, 'Phone number'), input, h('small', null, 'We will text you a 6-digit code. Nigerian numbers can start with 0.')), ts && ts.el, err, btn));
   }
   function step2(masked) {
     clear(box); err.textContent = '';
@@ -54,6 +56,7 @@ export function profileView(root) {
   const idRow = (ic, label, sub, ok, action) => h('div', { class: 'idrow' }, icon(ic), h('div', { class: 'grow' }, h('b', null, label), h('div', { class: 'note' }, sub)), ok ? icon('patch-check-fill', 'tone-jade') : action);
   root.append(h('div', { class: 'wrap view-in' },
     h('div', { class: 'page-head', style: { display: 'flex', gap: '16px', alignItems: 'center' } }, avatar(a.displayName, a.avatar, ''), h('div', null, h('h1', { style: { fontSize: '1.7rem' } }, a.displayName || 'Welcome'), h('p', null, [a.email, a.phone].filter(Boolean).join(' · ') || 'Complete your profile'))),
+    h('div', { class: 'quick' }, h('a', { class: 'btn', href: '#/my-listings' }, icon('card-list'), 'My listings'), h('a', { class: 'btn gold', href: '#/create/sale' }, icon('plus-lg'), 'New listing'), ['admin', 'moderator'].includes(a.role) && h('a', { class: 'btn ghost', href: '#/admin' }, icon('shield-check'), 'Moderation')),
     h('div', { class: 'profile-grid' },
       h('form', { class: 'card panel', onsubmit: saveProfile }, h('h2', null, 'Your profile'),
         f('pn', 'Full name', a.displayName, { max: 60, ac: 'name' }), f('ph', 'Username', a.profile?.handle, { max: 20, ph: 'e.g. ada_obi', hint: 'Lowercase letters, numbers, underscore.' }),
@@ -78,14 +81,8 @@ export function chatsView(root) {
       : emptyState({ icon: 'chat-dots', tone: 'sky', title: 'Sign in to chat', text: 'Only signed-in members can send messages.', actions: [{ label: 'Sign in', href: '#/signin' }] })));
 }
 
-export function createView(root, type) {
-  const a = CREATE_ACTIONS.find((x) => x.type === type) || CREATE_ACTIONS[0];
-  root.append(h('div', { class: 'wrap view-in' }, h('div', { class: 'page-head' }, h('span', { class: `eyebrow tone-${a.tone}`, style: { color: 'var(--t)' } }, 'Create'), h('h1', null, a.title), h('p', null, a.sub)),
-    !state.account ? emptyState({ icon: a.icon, tone: a.tone, title: 'Sign in to get started', text: 'You need a free account to publish. It takes under a minute with Google or your phone.', actions: [{ label: 'Sign in', href: '#/signin' }] })
-      : emptyState({ icon: a.icon, tone: a.tone, title: state.account.seller ? 'Listing creation arrives in Phase 2' : 'Set up your seller profile first', text: state.account.seller ? 'Your seller profile is ready. The multi-step listing builder, image uploads and 7/14/30-day durations are the next phase.' : 'Your seller profile is the public face of everything you list. You can create it right now.', actions: [state.account.seller ? { label: 'View my profile', href: '#/profile' } : { label: 'Create seller profile', href: '#/profile' }, { label: 'Explore listings', href: '#/explore', ghost: true }] })));
-}
 
-const TERMS = ['01) Our Website and Services', '02) Intellectual Property Rights', '03) User Representation', '04) User Registration', '05) Prohibited Activities', '06) Third-party Websites and Contents', '07) Services Management', '08) Privacy Notice', '09) Terms and Termination', '10) Modifications and Interruptions'];
+const TERMS = ['01) Our Website and Services', '02) Intellectual Property Rights', '03) User Representation', '04) User Registration', '05) Prohibited Activities', '06) Third-party Websites and Contents', '07) Services Management', '08) Privacy Notice', '09) Terms and Termination', '10) Modifications and Interruptions', '11) Corrections', '12) Disclaimer', '13) User Data', '14) Other Important Information', '15) Contact Us'];
 export async function termsView(root) {
   const page = h('div', { class: 'wrap view-in' }, h('div', { class: 'page-head' }, h('h1', null, 'Terms & Privacy'), h('p', null, 'These are the existing CUDMAZE terms. They pre-date the open-marketplace model and will be reviewed with legal counsel before payments go live.')));
   const list = h('div', { class: 'grid2', style: { gridTemplateColumns: '1fr' } }); page.append(list); root.append(page);

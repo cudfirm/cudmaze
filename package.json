@@ -1,0 +1,17 @@
+{
+  "name": "cudmaze",
+  "private": true,
+  "description": "CUDMAZE — Cloudflare Pages + Functions + D1. This file only exists to run the tests; it is not served.",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "test:api": "node tests/run.mjs api",
+    "test:listings": "node tests/run.mjs listings",
+    "test:wizard": "node tests/run.mjs wizard",
+    "test:browser": "node tests/run.mjs browser",
+    "test:hardening": "node tests/run.mjs hardening",
+    "dev": "wrangler pages dev . --d1 DB=00000000-0000-0000-0000-000000000000",
+    "migrate:local": "wrangler d1 migrations apply cudmaze-db --local --config wrangler.migrations.toml"
+  },
+  "devDependencies": { "playwright": "^1.50.0",
+    "wrangler": "^3.114.0" }
+}

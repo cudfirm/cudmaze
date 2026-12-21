@@ -33,7 +33,7 @@ export const CREATE_ACTIONS = [
 ];
 export function openCreateSheet() {
   const grid = h('div', { class: 'actions' });
-  const s = openSheet(h('div', null, h('h2', null, 'What do you want to make happen?'), h('p', { class: 'note' }, 'Pick what you want to create. The full listing builder arrives in Phase 2; you can set up your seller profile today.'), grid), { label: 'Create' });
+  const s = openSheet(h('div', null, h('h2', null, 'What do you want to make happen?'), h('p', { class: 'note' }, 'Pick what you want to create. Free listings run for 7, 14 or 30 days. Paid promotion arrives in a later phase.'), grid), { label: 'Create' });
   for (const a of CREATE_ACTIONS) grid.append(h('button', { class: `action tone-${a.tone}`, onclick: () => { s.close(); location.hash = `#/create/${a.type}`; } },
     h('span', { class: 'ic' }, icon(a.icon)), h('span', null, h('b', null, a.title), h('small', null, a.sub))));
 }

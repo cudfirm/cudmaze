@@ -1,5 +1,5 @@
 /* Authentication: sessions, phone OTP (Termii or Twilio Verify), Google OAuth (code flow + PKCE). */
-import { nowSec, sha256, randomHex, hmac, safeEqual, b64url, clean, shortId, rateLimit, clientIp, HttpError, json } from './util.js';
+import { nowSec, sha256, randomHex, hmac, safeEqual, b64url, clean, shortId, rateLimit, clientIp, HttpError, json, verifyTurnstile } from './util.js';
 
 const SESSION_DAYS = 30;
 export const COOKIE = 'cm_sid';
@@ -79,14 +79,19 @@ async function twilioCall(env, path, params) {
   return { ok: res.ok, data: await res.json().catch(() => ({})) };
 }
 
-export async function phoneStart(env, request, phoneRaw) {
+export async function phoneStart(env, request, phoneRaw, turnstileToken) {
   const provider = otpProvider(env);
   if (!provider) throw new HttpError(503, 'Phone sign-in is not configured yet.');
   const phone = normalisePhone(phoneRaw);
   if (!phone) throw new HttpError(400, 'Enter a valid phone number, e.g. 0803 123 4567 or +234 803 123 4567.');
+  if (!(await verifyTurnstile(env, turnstileToken, clientIp(request)))) throw new HttpError(400, 'Please complete the security check and try again.');
   const ip = await sha256(clientIp(request));
   if (!(await rateLimit(env, `otp:p:${phone}`, 3, 900)) || !(await rateLimit(env, `otp:ip:${ip}`, 10, 3600)))
     throw new HttpError(429, 'Too many code requests. Please wait a few minutes and try again.');
+  // global daily ceiling = hard cap on SMS spend / SMS-pumping abuse (override with OTP_DAILY_CAP)
+  const cap = Math.max(1, parseInt(env.OTP_DAILY_CAP, 10) || 300);
+  if (!(await rateLimit(env, `otp:day:${new Date().toISOString().slice(0, 10)}`, cap, 86400)))
+    throw new HttpError(503, 'Phone sign-in is busy right now. Please use Google or try again later.');
   const now = nowSec();
   let codeHash = null;
   if (provider === 'termii') {

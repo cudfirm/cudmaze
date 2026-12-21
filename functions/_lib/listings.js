@@ -6,10 +6,11 @@ export const TYPE_LABEL = { sale: 'For Sale', rent: 'For Rent', lease: 'For Leas
 const EXPIRING_SOON_SECS = 72 * 3600;
 
 /** SQL fragment: the only rows the public may see. `now` is bound by the caller. */
-export const PUBLIC_WHERE = `l.status IN ('active','expiring_soon') AND l.expires_at IS NOT NULL AND l.expires_at > ? AND sp.status='active'`;
+export const PUBLIC_WHERE = `l.status IN ('active','expiring_soon') AND l.expires_at IS NOT NULL AND l.expires_at > ? AND sp.status='active' AND l.moderation='approved'`;
 
 export function effectiveStatus(row, now = nowSec()) {
   if (row.status === 'active' || row.status === 'expiring_soon') {
+    if (row.moderation && row.moderation !== 'approved') return row.moderation; // held / rejected: never public
     if (!row.expires_at || row.expires_at <= now) return 'expired';
     return row.expires_at - now <= EXPIRING_SOON_SECS ? 'expiring_soon' : 'active';
   }
@@ -19,7 +20,7 @@ const parse = (s, fb) => { try { return JSON.parse(s); } catch { return fb; } };
 const imgUrl = (i) => (i.storage === 'r2' ? `/api/media/${i.path}` : '/' + i.path.replace(/^\/+/, ''));
 
 const COLS = `l.id, l.public_id, l.title, l.description, l.listing_type, l.price_kobo, l.price_unit, l.compare_at_kobo, l.negotiable,
-  l.location_city, l.location_area, l.details, l.variations, l.contact_prefs, l.status, l.published_at, l.expires_at, l.views, l.source,
+  l.location_city, l.location_area, l.details, l.variations, l.contact_prefs, l.status, l.moderation, l.moderation_note, l.published_at, l.expires_at, l.views, l.source,
   c.slug AS cat_slug, c.name AS cat_name, c.icon AS cat_icon, c.tone AS cat_tone, sc.slug AS sub_slug, sc.name AS sub_name,
   sp.slug AS seller_slug, sp.name AS seller_name, sp.logo_path AS seller_logo, sp.verification_status AS seller_verification,
   sp.market AS seller_market, sp.whatsapp AS seller_whatsapp,
@@ -97,7 +98,7 @@ export async function detail(env, publicId, account) {
     seller: { ...base.seller, logo: r.seller_logo ? '/' + r.seller_logo : null, market: r.seller_market, bio: r.seller_bio, city: r.seller_city },
     purchasable: live, // server-side truth: expired/suspended listings can never be bought or booked
     contact: { whatsapp, chat: live && prefs.chat !== false },
-    isOwner, similar: similar.items, moreFromSeller: more.items,
+    isOwner, moderation: isOwner ? { state: r.moderation, note: r.moderation_note } : undefined, similar: similar.items, moreFromSeller: more.items,
   };
 }
 

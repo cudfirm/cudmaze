@@ -33,7 +33,24 @@ export async function rateLimit(env, key, limit, windowSec) {
        count = CASE WHEN ?2 - window_start >= ?3 THEN 1 ELSE count + 1 END,
        window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END
      RETURNING count`).bind(key, now, windowSec).first();
+  // housekeeping: ~1% of calls drop counters idle for over a day so the table cannot grow forever
+  if (Math.random() < 0.01) await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - 86400).run();
   return row.count <= limit;
+}
+
+/** Cloudflare Turnstile. Active only when TURNSTILE_SECRET is set; then a valid token is mandatory. */
+export const turnstileEnabled = (env) => !!(env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY);
+export async function verifyTurnstile(env, token, ip) {
+  if (!turnstileEnabled(env)) return true;
+  if (!token || typeof token !== 'string' || token.length > 2048) return false;
+  try {
+    const res = await fetch(env.TURNSTILE_VERIFY_URL || 'https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: ip }),
+    });
+    const d = await res.json().catch(() => ({}));
+    return res.ok && d.success === true;
+  } catch { return false; }
 }
 
 /** CSRF guard for state-changing requests: same-origin browser calls with a JSON body only. */

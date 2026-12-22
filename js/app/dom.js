@@ -29,3 +29,6 @@ export function timeLeft(sec) {
   const days = Math.floor(d / 86400); if (days >= 1) return `${days} day${days > 1 ? 's' : ''} left`;
   const hrs = Math.max(1, Math.floor(d / 3600)); return `${hrs} hour${hrs > 1 ? 's' : ''} left`;
 }
+
+/** Append children, skipping null / undefined / false (a bare el.append(null) would print the word "null"). */
+export const put = (el, ...kids) => { el.append(...kids.flat(Infinity).filter((k) => k != null && k !== false)); return el; };

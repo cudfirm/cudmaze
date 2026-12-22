@@ -2,6 +2,7 @@
    Phase 1: config, auth (Google + phone OTP), profiles, seller profiles, categories, listings (read), home feed. */
 import * as lw from '../_lib/listing-write.js';
 import * as by from '../_lib/buyer.js';
+import * as lc from '../_lib/lifecycle.js';
 import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId, turnstileEnabled } from '../_lib/util.js';
 import * as auth from '../_lib/auth.js';
 import * as L from '../_lib/listings.js';
@@ -28,7 +29,7 @@ async function loadMe(env, a) {
 }
 const slugify = (s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'seller';
 
-async function route(request, env) {
+async function route(request, env, ctx) {
   const url = new URL(request.url); const secure = url.protocol === 'https:';
   const path = url.pathname.replace(/\/+$/, ''); const method = request.method; const q = url.searchParams;
   const isWrite = method !== 'GET' && method !== 'HEAD';
@@ -39,6 +40,7 @@ async function route(request, env) {
   const account = await auth.currentAccount(env, request);
 
   /* ── public config ── */
+  if (path === '/api/config' && method === 'GET' && ctx?.waitUntil) ctx.waitUntil(lc.sweepIfDue(env)); // lazy scheduler: every page load gives the expiry check a chance to run (at most once per 10 minutes)
   if (path === '/api/config' && method === 'GET')
     return json({ ok: true, auth: { google: auth.googleConfigured(env), phone: !!auth.otpProvider(env), turnstileSiteKey: turnstileEnabled(env) ? env.TURNSTILE_SITE_KEY : null }, currency: 'NGN',
       packages: (await env.DB.prepare(`SELECT duration_days AS days, price_kobo AS priceKobo FROM listing_packages WHERE kind='listing' AND active=1 ORDER BY duration_days`).all()).results });
@@ -83,7 +85,8 @@ async function route(request, env) {
   if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})\/view$/)) && method === 'POST') {
     const ip = await sha256(clientIp(request));
     if (await rateLimit(env, `view:${m[1]}:${ip}`, 1, 1800)) {
-      await env.DB.prepare(`UPDATE listings SET views=views+1 WHERE public_id=? AND status IN ('active','expiring_soon') AND expires_at>?`).bind(m[1], nowSec()).run();
+      const t = nowSec(); await env.DB.batch([env.DB.prepare(`UPDATE listings SET views=views+1 WHERE public_id=? AND status IN ('active','expiring_soon') AND expires_at>?`).bind(m[1], t),
+        env.DB.prepare(`INSERT INTO listing_views_daily (listing_id, day, views) SELECT id, ?, 1 FROM listings WHERE public_id=? AND status IN ('active','expiring_soon') AND expires_at>? ON CONFLICT(listing_id, day) DO UPDATE SET views=views+1`).bind(new Date(t * 1000).toISOString().slice(0, 10), m[1], t)]);
     }
     return json({ ok: true });
   }
@@ -109,6 +112,13 @@ async function route(request, env) {
   /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
   auth.requireAccount(account);
 
+  /* ── lifecycle: notifications, renewals, dashboard ── */
+  if (path === '/api/me/notifications' && method === 'GET') { await lc.sweepIfDue(env); return json({ ok: true, ...(await lc.listNotifications(env, account)) }); }
+  if (path === '/api/me/notifications/read' && method === 'POST') return json(await lc.markRead(env, account, body));
+  if (path === '/api/me/dashboard' && method === 'GET') return json({ ok: true, ...(await lc.dashboard(env, account)) });
+  if ((m = path.match(/^\/api\/me\/listings\/([a-z0-9]{6,20})\/renew$/)) && method === 'POST') return json({ ok: true, ...(await lc.renewListing(env, account, m[1], body)) });
+  if ((m = path.match(/^\/api\/me\/listings\/([a-z0-9]{6,20})\/renewals$/)) && method === 'GET') return json({ ok: true, renewals: await lc.renewalHistory(env, account, m[1]) });
+
   /* ── buyer tools (all scoped to the signed-in account) ── */
   if (path === '/api/me/saved' && method === 'GET') return json({ ok: true, ...(await by.savedSummary(env, account)) });
   if (path === '/api/me/favourites' && method === 'GET') return json({ ok: true, items: await by.listFavourites(env, account) });
@@ -131,7 +141,7 @@ async function route(request, env) {
 
   /* ── listing management (owner only; ownership is re-checked inside every function) ── */
   if (path === '/api/me/uploads' && method === 'POST') return json({ ok: true, ...(await lw.saveUpload(env, account, request)) }, 201);
-  if (path === '/api/me/listings' && method === 'GET') return json({ ok: true, listings: await lw.myListings(env, account) });
+  if (path === '/api/me/listings' && method === 'GET') { await lc.sweepIfDue(env); return json({ ok: true, listings: await lw.myListings(env, account) }); }
   if (path === '/api/me/listings' && method === 'POST') return json({ ok: true, ...(await lw.createListing(env, account, body)) }, 201);
   if ((m = path.match(/^\/api\/me\/listings\/([a-z0-9]{6,20})$/))) {
     if (method === 'GET') return json({ ok: true, listing: await lw.myListing(env, account, m[1]) });
@@ -184,9 +194,9 @@ async function route(request, env) {
   return fail(404, 'Not found.');
 }
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   if (!env.DB) return fail(503, 'The database is not connected yet. See DEPLOY.md.');
-  try { return await route(request, env); }
+  try { return await route(request, env, { waitUntil }); }
   catch (e) {
     if (e instanceof HttpError) return fail(e.status, e.message);
     console.error(e); return fail(500, 'Something went wrong. Please try again.');

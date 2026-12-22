@@ -30,6 +30,7 @@ for (const [label, [w, h]] of Object.entries(VIEWS)) {
   await pg.locator(sel).click(); await pg.waitForSelector('.sheet.on'); ok(await pg.locator('.sheet .action').count() === 8, 'create sheet 8 actions');
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); ok(await pg.locator('.sheet.on').count() === 0, 'Esc closes sheet');
   if (wide) { const t0 = await pg.evaluate(() => document.documentElement.dataset.theme); await pg.locator('button[aria-label="Toggle dark mode"]:visible').first().click(); await pg.reload(); await pg.waitForSelector('.hero'); ok(await pg.evaluate(() => document.documentElement.dataset.theme) !== t0, 'theme persists'); }
+  for (const r of ['#/', '#/explore', '#/signin', '#/saved', '#/cart']) { await pg.goto(B + '/' + r); await pg.waitForTimeout(500); const t = await pg.evaluate(() => document.body.innerText); ok(!/(^|\s)(null|undefined|false)(\s|$)/.test(t), 'no stray null/undefined/false text on ' + r); }
   ok(!errs.length, 'no console errors', errs.slice(0, 3)); ok(!bad.length, 'no failed requests', bad.slice(0, 3));
 }
 await br.close(); console.log(`\n${pass} passed, ${failn} failed`); process.exit(failn ? 1 : 0);

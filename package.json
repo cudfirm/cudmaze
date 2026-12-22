@@ -8,6 +8,8 @@
     "test:listings": "node tests/run.mjs listings",
     "test:buyer": "node tests/run.mjs buyer",
     "test:buyer-ui": "node tests/run.mjs buyer-ui",
+    "test:lifecycle": "node tests/run.mjs lifecycle",
+    "test:life-ui": "node tests/run.mjs life-ui",
     "test:wizard": "node tests/run.mjs wizard",
     "test:browser": "node tests/run.mjs browser",
     "test:hardening": "node tests/run.mjs hardening",

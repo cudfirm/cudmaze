@@ -6,7 +6,7 @@ import { h, icon } from './dom.js';
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: carry on in memory */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } } };
 const subs = new Set(); const listeners = [];
 export const onSaved = (fn) => { subs.add(fn); return () => subs.delete(fn); };
-let favs = new Set(ls.get('cm_fav', [])), follows = new Set(), serverCartCount = 0, synced = false, guestCart = ls.get('cm_cart', []);
+let favs = new Set(ls.get('cm_fav', [])), follows = new Set(), unread = 0, serverCartCount = 0, synced = false, guestCart = ls.get('cm_cart', []);
 const emit = () => { paintHearts(); subs.forEach((f) => f()); };
 
 export function heartButton(id) {
@@ -42,18 +42,22 @@ export const saved = {
     ls.set('cm_cart', guestCart); emit();
   },
   setServerCartCount(n) { serverCartCount = n; emit(); },
+  unread: () => (signedIn() ? unread : 0), setUnread(n) { unread = n; emit(); },
+  async refreshUnread() { if (signedIn() && document.visibilityState === 'visible') { try { const s = await api('/me/saved'); unread = s.unread || 0; serverCartCount = s.cartCount; emit(); } catch { /* offline */ } } },
   async refreshCartCount() { if (signedIn()) { try { serverCartCount = (await api('/me/saved')).cartCount; emit(); } catch { /* ignore */ } } },
   async hydrate() { // after sign-in: bring guest favourites + cart into the account once, then load the account's own
     const localFav = ls.get('cm_fav', []), localCart = guestCart; let moved = 0;
     try {
       if (localFav.length) { moved += (await api('/me/favourites/merge', { method: 'POST', body: { ids: localFav } })).merged; ls.del('cm_fav'); }
       if (localCart.length) { moved += (await api('/cart/merge', { method: 'POST', body: { items: localCart } })).merged; ls.del('cm_cart'); guestCart = []; }
-      const s = await api('/me/saved'); favs = new Set(s.favourites); follows = new Set(s.follows); serverCartCount = s.cartCount; emit();
+      const s = await api('/me/saved'); favs = new Set(s.favourites); follows = new Set(s.follows); serverCartCount = s.cartCount; unread = s.unread || 0; emit();
       if (moved) { toast('Your saved items are now in your account'); if (/^#\/(cart|saved)/.test(location.hash)) window.dispatchEvent(new HashChangeEvent('hashchange')); }
     } catch { /* offline or signed out meanwhile: try again next time */ synced = false; }
   },
 };
 subscribe(() => { // account changed (sign-in / sign-out / boot)
   if (state.account && !synced) { synced = true; saved.hydrate(); }
-  if (!state.account && synced) { synced = false; favs = new Set(ls.get('cm_fav', [])); follows = new Set(); serverCartCount = 0; guestCart = ls.get('cm_cart', []); emit(); }
+  if (!state.account && synced) { synced = false; favs = new Set(ls.get('cm_fav', [])); follows = new Set(); serverCartCount = 0; unread = 0; guestCart = ls.get('cm_cart', []); emit(); }
 });
+
+setInterval(() => saved.refreshUnread(), 60000); window.addEventListener('hashchange', () => { if (signedIn()) saved.refreshUnread(); });

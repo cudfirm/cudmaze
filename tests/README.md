@@ -15,6 +15,8 @@ npm test                            # all profiles;  npm run test:api | test:har
 | `listings` | `listings.test.mjs` | 72 checks: wizard validation, drafts, R2 uploads (type sniffing, size), publishing + server-set expiry, ownership isolation, moderation, reports, brigading protection, archive/delete |
 | `buyer` | `buyer.test.mjs` | 69 checks: favourites, collections (privacy + sharing), cart (server-side prices, expiry, variations, 99 cap, merge), follows, saved searches, cross-user isolation, limits |
 | `buyer-ui` | `buyer-ui.test.mjs` | Chromium: card hearts, guest cart + reload, sign-in merge, collections, follow, saved search |
+| `lifecycle` | `lifecycle.test.mjs` | 45 checks: reminders (once each), status changes, throttled sweep, renewals (from today vs. extend), payment-gated renewals, notification privacy, follower and saved-search alerts, moderation notices, dashboard numbers |
+| `life-ui` | `life-ui.test.mjs` | Chromium: bell badge, notification centre, renew from My listings, dashboards, no stray text |
 | `wizard` | `wizard.test.mjs` | Chromium end-to-end: seller profile -> wizard -> photo upload -> publish -> edit -> guest finds it -> another user reports it |
 | `browser` | `browser.test.mjs` | Chromium at 390/820/1360 px: routes, search, detail, create sheet, theme, no console/network errors |
 

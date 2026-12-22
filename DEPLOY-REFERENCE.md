@@ -107,3 +107,11 @@ Then open `#/admin` (also linked from your profile). Non-staff get a plain "page
 **Database:** apply `migrations/0005_buyer_tools.sql` (console: `database-setup/STEP-5-buyer-tools.sql`). It only adds six tables (`favourites`, `collections`, `collection_items`, `cart_items`, `follows`, `saved_searches`) and is safe to run twice.
 **No new secrets, bindings or Cloudflare settings are needed.**
 **Behaviour to know:** favourites and the cart work without an account (kept in the browser) and move into the account at first sign-in. Only items *for sale* with a fixed price can go in the cart; rentals, services and swaps are contacted directly. Checkout and payment are Phase 4: until then the cart gives each seller a ready-written WhatsApp order message.
+
+## 12. Phase 2C setup (notifications, renewals, dashboards)
+**Database:** apply `migrations/0006_lifecycle.sql` (console: `database-setup/STEP-6-lifecycle.sql`). Three new tables, safe to run twice. Apply it **before** deploying this version.
+**No new secrets, bindings or Cloudflare settings are needed.**
+**How expiry works without a timer:** Cloudflare Pages has no scheduler, so the site runs its housekeeping itself. At most once every 10 minutes, a normal page load (or opening notifications / My listings) marks listings "ending soon" or "expired" and creates the 3-day and 24-hour reminders and the "expired" notice. Expired listings are *always* hidden from search and cannot be bought, even if no housekeeping has run yet, because that is checked on every read.
+**Limitation:** if nobody visits the site for a while, reminders are created late (when the next visitor arrives). If you ever need exact timing, a small scheduled Cloudflare Worker can call the same housekeeping; it is optional.
+**Reminders are in-app only** (bell icon). Emailing or texting reminders needs an email/SMS service, which is not configured.
+**Renewals** are free for now, allowed when 7 days or fewer are left or after expiry, and add time after the current end date (never create a duplicate listing). Paid renewals wait for Phase 4.

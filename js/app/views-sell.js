@@ -1,5 +1,5 @@
 /* Seller side (Phase 2A): listing wizard, my listings, staff moderation queue, report sheet. No innerHTML; all text via the h() helper. */
-import { h, icon, clear, naira, dateText, timeLeft } from './dom.js';
+import { h, icon, clear, naira, dateText, timeLeft, put } from './dom.js';
 import { api } from './api.js';
 import { state, setAccount, refreshMe } from './state.js';
 import { toast, openSheet, emptyState, skeletons, CREATE_ACTIONS } from './ui.js';
@@ -121,10 +121,10 @@ export async function wizardView(root, { type, id }) {
   }
   function render() {
     clear(body); clear(bar); [...dots.children].forEach((li, i) => { li.className = i === step ? 'on' : i < step ? 'done' : ''; });
-    body.append(...[stepWhat, stepDetails, stepPhotos, stepPublish][step]());
+    put(body, [stepWhat, stepDetails, stepPhotos, stepPublish][step]());
     if (step > 0) bar.append(h('button', { class: 'btn ghost', type: 'button', onclick: () => { step--; render(); window.scrollTo({ top: 0 }); } }, 'Back'));
     if (step < 3) bar.append(h('button', { class: 'btn', type: 'button', onclick: () => { err.textContent = ''; if (step === 0 && (!f.category || f.title.trim().length < 3)) { err.textContent = 'Choose a category and add a title first.'; return; } step++; render(); window.scrollTo({ top: 0 }); } }, 'Next', icon('arrow-right')));
-    else bar.append(!live && h('button', { class: 'btn ghost', type: 'button', onclick: () => submit('draft') }, 'Save draft'), h('button', { class: 'btn gold', type: 'button', onclick: () => submit('publish') }, live ? 'Save changes' : 'Publish'));
+    else put(bar, !live && h('button', { class: 'btn ghost', type: 'button', onclick: () => submit('draft') }, 'Save draft'), h('button', { class: 'btn gold', type: 'button', onclick: () => submit('publish') }, live ? 'Save changes' : 'Publish'));
   }
   const rejected = editing && moderation === 'rejected';
   gate(root, editing ? { tone: 'jade', title: 'Edit listing', sub: live ? 'Changes go live as soon as you save.' : 'Finish your draft and publish when ready.' } : a, h('div', { class: 'wizard' }, rejected && h('div', { class: 'banner warn' }, icon('exclamation-circle'), 'This listing was not approved. Edit it and save to resubmit for review.'), dots, h('div', { class: 'form' }, body, err), bar));
@@ -142,6 +142,14 @@ const statusOf = (l) => {
   if (!l.expires_at || l.expires_at <= now) return ['Expired', 'off'];
   return [`Live · ${timeLeft(l.expires_at)}`, 'ok'];
 };
+function renewSheet(l, done) {
+  const pk = Object.fromEntries((state.config.packages || []).map((p) => [p.days, p.priceKobo])); let days = 30; const err = h('div', { class: 'form-err', role: 'alert' }); const hist = h('div', { class: 'note' });
+  const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Renewal length' }, [7, 14, 30].map((d) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(d === days), class: d === days ? 'on' : '', onclick: (e) => { days = d; seg.querySelectorAll('button').forEach((b) => { b.className = ''; b.setAttribute('aria-checked', 'false'); }); e.currentTarget.className = 'on'; e.currentTarget.setAttribute('aria-checked', 'true'); } }, `${d} days`, h('small', null, pk[d] > 0 ? naira(pk[d]) : 'Free'))));
+  const expired = !l.expires_at || l.expires_at <= Date.now() / 1000;
+  const s = openSheet(h('div', { class: 'form' }, h('h2', null, 'Renew listing'), h('p', { class: 'note' }, expired ? 'This listing has expired. Renewing brings it back to search straight away.' : `Live until ${dateText(l.expires_at)}. Renewing adds time after that date.`), seg, hist, err,
+    h('button', { class: 'btn full', type: 'button', onclick: async (e) => { err.textContent = ''; e.currentTarget.disabled = true; try { const r = await api(`/me/listings/${l.public_id}/renew`, { method: 'POST', body: { durationDays: days } }); s.close(); toast(`Renewed until ${dateText(r.expiresAt)}`); done(); } catch (x) { err.textContent = x.message; e.currentTarget.disabled = false; } } }, 'Renew now')), { label: 'Renew listing' });
+  api(`/me/listings/${l.public_id}/renewals`).then((r) => { if (r.renewals.length) hist.textContent = `Renewed ${r.renewals.length} time${r.renewals.length === 1 ? '' : 's'} before. Last: ${dateText(r.renewals[0].at)}.`; }).catch(() => {});
+}
 export async function myListingsView(root) {
   const wrap = h('div', { class: 'wrap view-in' }, h('div', { class: 'page-head' }, h('h1', null, 'My listings'), h('p', null, 'Everything you have published, drafted or archived.')));
   root.append(wrap); if (!state.account) return wrap.append(emptyState({ icon: 'person-circle', title: 'Sign in to see your listings', text: 'Your listings live in your free account.', actions: [{ label: 'Sign in', href: '#/signin' }] }));
@@ -155,7 +163,7 @@ export async function myListingsView(root) {
         try { await api('/me/listings/' + l.public_id, { method: 'DELETE', body: {} }); toast(l.status === 'draft' ? 'Draft deleted' : 'Listing archived'); load(); } catch (x) { toast(x.message, true); } } }, l.status === 'draft' ? 'Delete' : 'Archive');
       list.append(h('article', { class: 'mine card' }, thumb ? h('img', { src: thumb, alt: '', loading: 'lazy' }) : h('div', { class: 'ph0' }, icon('image')),
         h('div', { class: 'mine-b' }, h('b', null, l.title), h('div', { class: 'note' }, `${l.cat_name} · ${l.views} views`), h('span', { class: `st st-${tone}` }, label), l.moderation === 'rejected' && l.moderation_note && h('div', { class: 'note' }, 'Reason: ' + l.moderation_note), l.status === 'suspended' && l.moderation_note && h('div', { class: 'note' }, 'Reason: ' + l.moderation_note),
-          h('div', { class: 'mine-act' }, !['archived', 'suspended'].includes(l.status) && h('a', { class: 'btn sm', href: '#/edit/' + l.public_id }, 'Edit'), l.status !== 'draft' && h('a', { class: 'btn ghost sm', href: '#/listing/' + l.public_id }, 'View'), l.status !== 'archived' && del))));
+          h('div', { class: 'mine-act' }, (['active', 'expiring_soon', 'expired'].includes(l.status) && l.moderation === 'approved' && l.expires_at && l.expires_at <= Date.now() / 1000 + 7 * 86400) && h('button', { class: 'btn gold sm', type: 'button', onclick: () => renewSheet(l, load) }, 'Renew'), !['archived', 'suspended'].includes(l.status) && h('a', { class: 'btn sm', href: '#/edit/' + l.public_id }, 'Edit'), l.status !== 'draft' && h('a', { class: 'btn ghost sm', href: '#/listing/' + l.public_id }, 'View'), l.status !== 'archived' && del))));
     }
   } load();
 }

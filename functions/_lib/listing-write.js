@@ -1,6 +1,7 @@
 /* Listing creation / editing / moderation (Phase 2A). Everything here runs server-side; the client is never trusted. */
 import { nowSec, clean, shortId, HttpError, rateLimit } from './util.js';
 import { TYPES } from './listings.js';
+import { notify, announce } from './lifecycle.js';
 
 const DAY = 86400;
 const PRICE_UNITS = { sale: ['fixed', 'from'], rent: ['day', 'week', 'month'], lease: ['month', 'week', 'day'], hire: ['fixed', 'hour', 'day', 'from'], booking: ['fixed', 'hour', 'day', 'from'], exchange: ['fixed'], free: ['fixed'], wanted: ['fixed', 'from'] };
@@ -141,6 +142,7 @@ export async function createListing(env, account, body) {
   const row = await env.DB.prepare('SELECT id FROM listings WHERE public_id=?').bind(pid).first();
   try { await attachImages(env, account, row.id, v.images, v.title); } catch (e) { await env.DB.prepare('DELETE FROM listings WHERE id=?').bind(row.id).run(); throw e; }
   if (publish && st.moderation === 'pending_review') await env.DB.prepare(`INSERT INTO moderation_actions (listing_id, actor_id, action, note, created_at) VALUES (?,?, 'submit_review', ?, ?)`).bind(row.id, account.id, v.hold ? 'content filter' : 'sensitive category', now).run();
+  if (st.status === 'active' && st.moderation === 'approved') await announce(env, pid);
   return { id: pid, status: st.status, moderation: st.moderation, expiresAt: st.expires };
 }
 
@@ -159,6 +161,7 @@ export async function updateListing(env, account, publicId, body) {
     .bind(v.cat.id, v.subId, v.type, v.title, v.description, v.priceKobo, v.unit, v.negotiable, v.city, v.area, JSON.stringify(v.details), JSON.stringify(v.prefs), v.tags, st.status, st.days, st.pkgId, st.published, st.expires, st.moderation, v.search, now, cur.id).run();
   await attachImages(env, account, cur.id, v.images, v.title);
   if (st.moderation === 'pending_review' && cur.moderation !== 'pending_review') await env.DB.prepare(`INSERT INTO moderation_actions (listing_id, actor_id, action, note, created_at) VALUES (?,?, 'submit_review', ?, ?)`).bind(cur.id, account.id, v.hold ? 'content filter' : 'sensitive category', now).run();
+  if (wasDraft && body.action === 'publish' && st.status === 'active' && st.moderation === 'approved') await announce(env, publicId);
   return { id: publicId, status: st.status, moderation: st.moderation, expiresAt: st.expires };
 }
 
@@ -215,7 +218,7 @@ const REASONS = ['prohibited', 'scam', 'misleading', 'counterfeit', 'duplicate',
 export async function reportListing(env, account, publicId, body) {
   if (!(await rateLimit(env, `rep:${account.id}`, 10, 86400))) throw new HttpError(429, 'You have reached today\'s report limit.');
   const reason = oneOf(body.reason, REASONS); need(reason, 'Choose a reason for your report.');
-  const l = await env.DB.prepare(`SELECT l.id, l.moderation, sp.account_id AS owner FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id WHERE l.public_id=? AND l.status IN ('active','expiring_soon','expired')`).bind(publicId).first();
+  const l = await env.DB.prepare(`SELECT l.id, l.title, l.moderation, sp.account_id AS owner FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id WHERE l.public_id=? AND l.status IN ('active','expiring_soon','expired')`).bind(publicId).first();
   if (!l) throw new HttpError(404, 'Listing not found.');
   if (l.owner === account.id) throw new HttpError(400, 'You cannot report your own listing.');
   const now = nowSec();
@@ -227,6 +230,7 @@ export async function reportListing(env, account, publicId, body) {
   if (open >= 3 && l.moderation === 'approved' && !approvedByAdmin) {
     await env.DB.batch([env.DB.prepare(`UPDATE listings SET moderation='pending_review', moderation_note='Held after multiple reports', updated_at=? WHERE id=?`).bind(now, l.id),
       env.DB.prepare(`INSERT INTO moderation_actions (listing_id, actor_id, action, note, created_at) VALUES (?, NULL, 'auto_hold', 'reports >= 3', ?)`).bind(l.id, now)]);
+    await notify(env, l.owner, { kind: 'moderation', title: 'Your listing is under review', body: `${l.title} was reported by several people and is being reviewed.`, link: '#/my-listings', key: `hold:${publicId}:${now}` });
   }
   return { reported: true };
 }
@@ -244,7 +248,7 @@ export async function adminQueue(env) {
 export async function moderate(env, staff, publicId, body) {
   const action = oneOf(body.action, ['approve', 'reject', 'suspend', 'restore']); need(action, 'Unknown action.');
   const note = clean(body.note, 300); if (action === 'reject' || action === 'suspend') need(note.length >= 3, 'Add a short note so the seller understands why.');
-  const l = await env.DB.prepare('SELECT id, status, expires_at FROM listings WHERE public_id=?').bind(publicId).first(); if (!l) throw new HttpError(404, 'Listing not found.');
+  const l = await env.DB.prepare('SELECT l.id, l.status, l.expires_at, l.title, sp.account_id AS owner FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id WHERE l.public_id=?').bind(publicId).first(); if (!l) throw new HttpError(404, 'Listing not found.');
   const now = nowSec(); const s = [];
   if (action === 'approve') s.push(env.DB.prepare(`UPDATE listings SET moderation='approved', moderation_note='', updated_at=? WHERE id=?`).bind(now, l.id));
   if (action === 'reject') s.push(env.DB.prepare(`UPDATE listings SET moderation='rejected', moderation_note=?, updated_at=? WHERE id=?`).bind(note, now, l.id));
@@ -252,7 +256,11 @@ export async function moderate(env, staff, publicId, body) {
   if (action === 'restore') { need(l.status === 'suspended', 'Only suspended listings can be restored.'); s.push(env.DB.prepare(`UPDATE listings SET status='active', moderation='approved', moderation_note='', updated_at=? WHERE id=?`).bind(now, l.id)); }
   s.push(env.DB.prepare(`INSERT INTO moderation_actions (listing_id, actor_id, action, note, created_at) VALUES (?,?,?,?,?)`).bind(l.id, staff.id, action, note, now));
   if (action !== 'approve' || body.resolveReports) s.push(env.DB.prepare(`UPDATE reports SET status=?, resolved_by=?, resolved_at=? WHERE listing_id=? AND status='open'`).bind(action === 'approve' ? 'dismissed' : 'actioned', staff.id, now, l.id));
-  await env.DB.batch(s); return { ok: true };
+  await env.DB.batch(s);
+  const MSG = { approve: ['Your listing was approved', `${l.title} is now visible.`, `#/listing/${publicId}`], reject: ['Your listing was not approved', `${l.title}: ${note}`, `#/edit/${publicId}`], suspend: ['Your listing was suspended', `${l.title}: ${note}`, '#/my-listings'], restore: ['Your listing was restored', `${l.title} is visible again.`, `#/listing/${publicId}`] }[action];
+  await notify(env, l.owner, { kind: 'moderation', title: MSG[0], body: MSG[1], link: MSG[2], key: `mod:${publicId}:${action}:${now}` });
+  if (action === 'approve' || action === 'restore') await announce(env, publicId);
+  return { ok: true };
 }
 export async function dismissReport(env, staff, id) {
   const r = await env.DB.prepare(`UPDATE reports SET status='dismissed', resolved_by=?, resolved_at=? WHERE id=? AND status='open'`).bind(staff.id, nowSec(), id).run();

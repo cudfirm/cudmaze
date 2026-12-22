@@ -22,12 +22,13 @@ const idsOk = (a) => (Array.isArray(a) ? a : []).map(String).filter((s) => /^[a-
 
 /* ── summary used to paint hearts / badges after sign-in ── */
 export async function savedSummary(env, account) {
-  const [f, fo, c] = await Promise.all([
+  const [f, fo, c, un] = await Promise.all([
     env.DB.prepare('SELECT l.public_id FROM favourites f JOIN listings l ON l.id=f.listing_id WHERE f.account_id=?').bind(account.id).all(),
     env.DB.prepare('SELECT sp.slug FROM follows f JOIN seller_profiles sp ON sp.id=f.seller_id WHERE f.account_id=?').bind(account.id).all(),
     env.DB.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM cart_items WHERE account_id=?').bind(account.id).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE account_id=? AND read_at IS NULL').bind(account.id).first(),
   ]);
-  return { favourites: f.results.map((r) => r.public_id), follows: fo.results.map((r) => r.slug), cartCount: c.n };
+  return { favourites: f.results.map((r) => r.public_id), follows: fo.results.map((r) => r.slug), cartCount: c.n, unread: un.n };
 }
 
 /* ── favourites ── */

@@ -1,5 +1,5 @@
 /* Sidebar, bottom nav, top bar + universal search. */
-import { h, icon, debounce, clear, priceText } from './dom.js';
+import { h, icon, debounce, clear, priceText, put } from './dom.js';
 import { state, subscribe, theme, sidebarCollapsed } from './state.js';
 import { openCreateSheet, avatar } from './ui.js';
 import { api, qs } from './api.js';
@@ -43,8 +43,9 @@ function buildBottom() {
 }
 function buildActions() {
   const box = document.getElementById('topactions'); clear(box); const a = state.account;
-  const n = saved.cartCount();
-  box.append(h('a', { class: 'icon-btn hide-m', href: '#/saved', 'aria-label': 'Saved items' }, icon('heart')),
+  const n = saved.cartCount(), un = saved.unread();
+  put(box, state.account && h('a', { class: 'icon-btn', href: '#/notifications', 'aria-label': un ? `Notifications, ${un} unread` : 'Notifications' }, icon('bell'), un > 0 && h('span', { class: 'cnt' }, un > 99 ? '99+' : String(un))),
+    h('a', { class: 'icon-btn hide-m', href: '#/saved', 'aria-label': 'Saved items' }, icon('heart')),
     h('a', { class: 'icon-btn cartlink', href: '#/cart', 'aria-label': n ? `Cart, ${n} item${n === 1 ? '' : 's'}` : 'Cart' }, icon('bag'), n > 0 && h('span', { class: 'cnt' }, n > 99 ? '99+' : String(n))),
     h('button', { class: 'icon-btn hide-m', onclick: () => theme.toggle(), 'aria-label': 'Toggle dark mode' }, icon(theme.get() === 'dark' ? 'sun' : 'moon-stars')),
     a ? h('a', { href: '#/profile', 'aria-label': 'Your profile', style: { display: 'grid' } }, avatar(a.displayName || a.phone, a.avatar)) : h('a', { class: 'btn', href: '#/signin', style: { minHeight: '44px', padding: '0 16px' } }, 'Sign in'));

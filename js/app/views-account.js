@@ -75,11 +75,6 @@ export function profileView(root) {
           h('button', { class: 'btn ghost', onclick: async () => { await api('/auth/logout', { method: 'POST', body: {} }); setAccount(null); toast('Signed out'); location.hash = '#/'; } }, icon('box-arrow-right'), 'Sign out'))))));
 }
 
-export function chatsView(root) {
-  root.append(h('div', { class: 'wrap view-in' }, h('div', { class: 'page-head' }, h('h1', null, 'Chats')),
-    state.account ? emptyState({ icon: 'chat-dots', tone: 'sky', title: 'Messaging is coming in Phase 3', text: 'Buyer-to-seller chat, read receipts and notifications are built in Phase 3. Until then, use the contact button on a listing.', actions: [{ label: 'Explore listings', href: '#/explore' }] })
-      : emptyState({ icon: 'chat-dots', tone: 'sky', title: 'Sign in to chat', text: 'Only signed-in members can send messages.', actions: [{ label: 'Sign in', href: '#/signin' }] })));
-}
 
 
 const TERMS = ['01) Our Website and Services', '02) Intellectual Property Rights', '03) User Representation', '04) User Registration', '05) Prohibited Activities', '06) Third-party Websites and Contents', '07) Services Management', '08) Privacy Notice', '09) Terms and Termination', '10) Modifications and Interruptions', '11) Corrections', '12) Disclaimer', '13) User Data', '14) Other Important Information', '15) Contact Us'];

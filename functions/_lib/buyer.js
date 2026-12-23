@@ -1,6 +1,7 @@
 /* Buyer tools (Phase 2B): favourites, collections, cart, follows, saved searches. Every function is scoped to the signed-in account. */
 import { nowSec, clean, shortId, HttpError, rateLimit } from './util.js';
 import { COLS, FROM, card, effectiveStatus, imgUrl, PUBLIC_WHERE, TYPES } from './listings.js';
+import { unreadMessages } from './messaging.js';
 
 const MAX = { favourites: 500, collections: 20, perCollection: 200, cartLines: 50, follows: 500, searches: 20 };
 const need = (c, m, code = 400) => { if (!c) throw new HttpError(code, m); };
@@ -28,7 +29,7 @@ export async function savedSummary(env, account) {
     env.DB.prepare('SELECT COALESCE(SUM(quantity),0) AS n FROM cart_items WHERE account_id=?').bind(account.id).first(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE account_id=? AND read_at IS NULL').bind(account.id).first(),
   ]);
-  return { favourites: f.results.map((r) => r.public_id), follows: fo.results.map((r) => r.slug), cartCount: c.n, unread: un.n };
+  return { favourites: f.results.map((r) => r.public_id), follows: fo.results.map((r) => r.slug), cartCount: c.n, unread: un.n, unreadMessages: await unreadMessages(env, account) };
 }
 
 /* ── favourites ── */

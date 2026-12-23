@@ -17,6 +17,8 @@ npm test                            # all profiles;  npm run test:api | test:har
 | `buyer-ui` | `buyer-ui.test.mjs` | Chromium: card hearts, guest cart + reload, sign-in merge, collections, follow, saved search |
 | `lifecycle` | `lifecycle.test.mjs` | 45 checks: reminders (once each), status changes, throttled sweep, renewals (from today vs. extend), payment-gated renewals, notification privacy, follower and saved-search alerts, moderation notices, dashboard numbers |
 | `life-ui` | `life-ui.test.mjs` | Chromium: bell badge, notification centre, renew from My listings, dashboards, no stray text |
+| `messaging` | `messaging.test.mjs` | 70 checks: conversations, unread/read receipts, polling, privacy between members, booking/offer/swap messages, private chat photos, blocking, reports, staff suspension and restore, rate limits |
+| `chat-ui` | `chat-ui.test.mjs` | Chromium with two people: enquiry, live updates, Seen receipts, photo, booking card, block, report |
 | `wizard` | `wizard.test.mjs` | Chromium end-to-end: seller profile -> wizard -> photo upload -> publish -> edit -> guest finds it -> another user reports it |
 | `browser` | `browser.test.mjs` | Chromium at 390/820/1360 px: routes, search, detail, create sheet, theme, no console/network errors |
 

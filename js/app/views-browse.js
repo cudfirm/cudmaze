@@ -5,6 +5,7 @@ import { mosaic, skeletons, emptyState, chip, avatar, toast, listingCard } from 
 import { SECTIONS, COMING } from './sections.js';
 import { reportSheet } from './views-sell.js';
 import { buyerBlock, followButton, saveSearchButton } from './views-buyer.js';
+import { contactButton, messageButton } from './views-chat.js';
 
 const TYPES = [['sale', 'For sale'], ['rent', 'Rent'], ['lease', 'Lease'], ['hire', 'Hire'], ['booking', 'Book'], ['exchange', 'Swap'], ['free', 'Free'], ['wanted', 'Wanted']];
 
@@ -86,6 +87,7 @@ export async function listingView(root, id) {
     facts,
     live && wa && h('a', { class: 'btn wa full', href: wa, target: '_blank', rel: 'noopener' }, icon('whatsapp'), CONTACT_LABEL[L.type]),
     live && !wa && h('p', { class: 'note' }, 'In-app chat, checkout and booking arrive in the next phases. Seller contact appears here when the seller enables it.'),
+    L.canMessage && contactButton(L),
     live && !L.isOwner && buyerBlock(L, cartable),
     h('div', { style: { display: 'flex', gap: '10px' } }, h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: share }, icon('share'), 'Share'), L.isOwner ? h('a', { class: 'btn ghost', style: { flex: 1 }, href: `#/edit/${L.id}` }, icon('pencil'), 'Edit') : (live && h('button', { class: 'btn ghost', style: { flex: 1 }, onclick: () => reportSheet(L.id) }, icon('flag'), 'Report'))),
     h('a', { class: 'seller-card', href: `#/seller/${L.seller.slug}` }, avatar(L.seller.name, L.seller.logo), h('div', { style: { flex: 1, minWidth: 0 } }, h('b', null, L.seller.name), h('div', { class: 'note' }, L.seller.market || L.seller.city), h('span', { class: `vtag${L.seller.verification === 'verified' ? ' ok' : ''}` }, icon(L.seller.verification === 'verified' ? 'patch-check-fill' : 'person'), L.seller.verification === 'verified' ? 'Verified seller' : 'Seller')), icon('chevron-right'))));
@@ -103,7 +105,7 @@ export async function sellerView(root, slug) {
   clear(root); document.title = `${S.name} — CUDMAZE`;
   root.append(h('div', { class: 'wrap view-in', style: { marginTop: '14px' } },
     h('div', { class: 's-cover', style: S.cover ? { 'background-image': `url(${S.cover})` } : {} }),
-    h('div', { class: 's-head' }, avatar(S.name, S.logo), h('div', { style: { paddingBottom: '6px' } }, h('h1', { style: { fontSize: '1.6rem' } }, S.name), h('div', { class: 'note' }, [S.tagline, S.market || S.city].filter(Boolean).join(' · ')), h('div', { class: 'note' }, `${S.followers || 0} follower${S.followers === 1 ? '' : 's'}`)), state.account?.seller?.slug === S.slug ? null : followButton(S.slug)),
+    h('div', { class: 's-head' }, avatar(S.name, S.logo), h('div', { style: { paddingBottom: '6px' } }, h('h1', { style: { fontSize: '1.6rem' } }, S.name), h('div', { class: 'note' }, [S.tagline, S.market || S.city].filter(Boolean).join(' · ')), h('div', { class: 'note' }, `${S.followers || 0} follower${S.followers === 1 ? '' : 's'}`)), state.account?.seller?.slug === S.slug ? null : h('div', { class: 'mine-act' }, followButton(S.slug), S.canMessage && messageButton(S))),
     S.bio && h('p', { class: 'prose', style: { margin: '14px 4px 0' } }, S.bio),
     h('div', { class: 'section' }, h('div', { class: 'sec-head' }, h('div', null, h('h2', null, 'Listings'), h('p', null, `${S.listingCount} active`))), S.listings.length ? mosaic(S.listings) : emptyState({ icon: 'bag', title: 'No active listings', text: 'This seller has nothing live right now.', actions: [{ label: 'Explore listings', href: '#/explore' }] }))));
 }

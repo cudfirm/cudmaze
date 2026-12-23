@@ -20,6 +20,8 @@ const PROFILES = [
   { name: 'buyer-ui', script: 'tests/buyer-ui.test.mjs', env: PROVIDERS },
   { name: 'lifecycle', script: 'tests/lifecycle.test.mjs', env: PROVIDERS },
   { name: 'life-ui', script: 'tests/life-ui.test.mjs', env: PROVIDERS },
+  { name: 'messaging', script: 'tests/messaging.test.mjs', env: PROVIDERS },
+  { name: 'chat-ui', script: 'tests/chat-ui.test.mjs', env: PROVIDERS },
   { name: 'hardening', script: 'tests/hardening.test.mjs', env: { ...PROVIDERS, TURNSTILE_SECRET: 'ts-secret', TURNSTILE_SITE_KEY: 'ts-site', TURNSTILE_VERIFY_URL: MOCK + '/siteverify', OTP_DAILY_CAP: '2' } },
   { name: 'unconfigured', script: 'tests/hardening.test.mjs', env: {} },
   { name: 'wizard', script: 'tests/wizard.test.mjs', env: PROVIDERS },

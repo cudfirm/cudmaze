@@ -43,7 +43,7 @@ function buildBottom() {
 }
 function buildActions() {
   const box = document.getElementById('topactions'); clear(box); const a = state.account;
-  const n = saved.cartCount(), un = saved.unread();
+  badgeNav(); const n = saved.cartCount(), un = saved.unread();
   put(box, state.account && h('a', { class: 'icon-btn', href: '#/notifications', 'aria-label': un ? `Notifications, ${un} unread` : 'Notifications' }, icon('bell'), un > 0 && h('span', { class: 'cnt' }, un > 99 ? '99+' : String(un))),
     h('a', { class: 'icon-btn hide-m', href: '#/saved', 'aria-label': 'Saved items' }, icon('heart')),
     h('a', { class: 'icon-btn cartlink', href: '#/cart', 'aria-label': n ? `Cart, ${n} item${n === 1 ? '' : 's'}` : 'Cart' }, icon('bag'), n > 0 && h('span', { class: 'cnt' }, n > 99 ? '99+' : String(n))),
@@ -81,7 +81,8 @@ export function searchBox({ id, big = false } = {}) {
   return wrap;
 }
 
-onSaved(() => { if (document.getElementById('topactions')) buildActions(); });
+function badgeNav() { const n = saved.unreadMessages(); document.querySelectorAll('#bottomnav a[href="#/chats"], #sidebar a[href="#/chats"]').forEach((a) => { a.querySelector('.navcnt')?.remove(); if (n > 0) a.append(h('span', { class: 'navcnt' }, n > 99 ? '99+' : String(n))); a.setAttribute('aria-label', n > 0 ? `Chats, ${n} unread` : 'Chats'); }); }
+onSaved(() => { if (document.getElementById('topactions')) buildActions(); badgeNav(); });
 export function renderChrome() {
   const app = document.getElementById('app'); app.dataset.collapsed = String(sidebarCollapsed.get());
   buildSidebar(); buildBottom(); buildActions();

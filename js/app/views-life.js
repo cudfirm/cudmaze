@@ -6,7 +6,7 @@ import { saved } from './saved.js';
 import { emptyState, skeletons } from './ui.js';
 
 const KIND_ICON = { expiry_soon: ['clock-history', 'warn'], expired: ['hourglass-bottom', 'bad'], renewed: ['arrow-repeat', 'ok'], moderation: ['shield-check', 'warn'], search_match: ['bell', 'info'], new_listing: ['stars', 'info'] };
-const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) return `${Math.floor(s / 3600)} h ago`; if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`; return dateText(t); };
+export const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) return `${Math.floor(s / 3600)} h ago`; if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`; return dateText(t); };
 const signIn = (t) => emptyState({ icon: 'person-circle', title: t, text: 'It only takes a moment with your Google account.', actions: [{ label: 'Sign in', href: '#/signin' }] });
 
 export async function notificationsView(root) {

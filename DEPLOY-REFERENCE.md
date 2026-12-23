@@ -115,3 +115,9 @@ Then open `#/admin` (also linked from your profile). Non-staff get a plain "page
 **Limitation:** if nobody visits the site for a while, reminders are created late (when the next visitor arrives). If you ever need exact timing, a small scheduled Cloudflare Worker can call the same housekeeping; it is optional.
 **Reminders are in-app only** (bell icon). Emailing or texting reminders needs an email/SMS service, which is not configured.
 **Renewals** are free for now, allowed when 7 days or fewer are left or after expiry, and add time after the current end date (never create a duplicate listing). Paid renewals wait for Phase 4.
+
+## 13. Phase 3A setup (messaging)
+**Database:** apply `migrations/0007_messaging.sql` (console: `database-setup/STEP-7-messaging.sql`): five new tables (`conversations`, `messages`, `blocks`, `user_reports`, plus an index). Safe to run twice. Do it *before or right after* deploying: until it is applied only the Chats screens report an error; the rest of the site is unaffected.
+**Photos in chats** use the same private R2 bucket (`MEDIA`) under `chat/…`. They are never served by the public media route; only the two people in the conversation can open them.
+**Staff tools:** `#/admin` now also lists reported people (dismiss, or suspend with a note) and suspended accounts (restore). Suspending signs the person out everywhere immediately. Staff accounts cannot be suspended there.
+**Safety defaults:** a blocked person is never told they were blocked; 20 new conversations/day and 60 messages/hour per member; photos 5 MB, JPEG/PNG/WebP only.

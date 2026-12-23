@@ -98,7 +98,7 @@ export async function detail(env, publicId, account) {
     seller: { ...base.seller, logo: r.seller_logo ? '/' + r.seller_logo : null, market: r.seller_market, bio: r.seller_bio, city: r.seller_city },
     purchasable: live, // server-side truth: expired/suspended listings can never be bought or booked
     contact: { whatsapp, chat: live && prefs.chat !== false },
-    isOwner, moderation: isOwner ? { state: r.moderation, note: r.moderation_note } : undefined, similar: similar.items, moreFromSeller: more.items,
+    isOwner, canMessage: !!r.seller_account && !isOwner && ['active', 'expiring_soon'].includes(effectiveStatus(r)), moderation: isOwner ? { state: r.moderation, note: r.moderation_note } : undefined, similar: similar.items, moreFromSeller: more.items,
   };
 }
 
@@ -135,6 +135,6 @@ export async function sellerPublic(env, slug) {
   const listings = await search(env, { seller: slug, limit: 24 });
   return {
     slug: s.slug, name: s.name, tagline: s.tagline, bio: s.bio, logo: s.logo_path ? '/' + s.logo_path : null, cover: s.cover_path ? '/' + s.cover_path : null,
-    city: s.city, area: s.area, market: s.market, verification: s.verification_status, memberSince: s.created_at, followers: (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE seller_id=?').bind(s.id).first()).n, listingCount: listings.total, listings: listings.items, hasMore: listings.hasMore,
+    city: s.city, area: s.area, market: s.market, verification: s.verification_status, memberSince: s.created_at, canMessage: !!s.account_id, followers: (await env.DB.prepare('SELECT COUNT(*) AS n FROM follows WHERE seller_id=?').bind(s.id).first()).n, listingCount: listings.total, listings: listings.items, hasMore: listings.hasMore,
   };
 }

@@ -1,6 +1,3 @@
--- 0005 · Phase 2B: favourites, collections, cart, follows, saved searches. ADDITIVE ONLY (new tables; nothing existing is touched).
--- Safe to re-run: every statement is IF NOT EXISTS.
-
 CREATE TABLE IF NOT EXISTS favourites (
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
@@ -8,7 +5,6 @@ CREATE TABLE IF NOT EXISTS favourites (
   PRIMARY KEY (account_id, listing_id)
 );
 CREATE INDEX IF NOT EXISTS ix_fav_listing ON favourites(listing_id);
-
 CREATE TABLE IF NOT EXISTS collections (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   public_id   TEXT NOT NULL UNIQUE,
@@ -20,7 +16,6 @@ CREATE TABLE IF NOT EXISTS collections (
   updated_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_collections_account ON collections(account_id, updated_at);
-
 CREATE TABLE IF NOT EXISTS collection_items (
   collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
   listing_id    INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
@@ -28,7 +23,6 @@ CREATE TABLE IF NOT EXISTS collection_items (
   PRIMARY KEY (collection_id, listing_id)
 );
 CREATE INDEX IF NOT EXISTS ix_colitems_listing ON collection_items(listing_id);
-
 CREATE TABLE IF NOT EXISTS cart_items (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -40,7 +34,6 @@ CREATE TABLE IF NOT EXISTS cart_items (
   UNIQUE (account_id, listing_id, variation)
 );
 CREATE INDEX IF NOT EXISTS ix_cart_account ON cart_items(account_id);
-
 CREATE TABLE IF NOT EXISTS follows (
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   seller_id  INTEGER NOT NULL REFERENCES seller_profiles(id) ON DELETE CASCADE,
@@ -48,7 +41,6 @@ CREATE TABLE IF NOT EXISTS follows (
   PRIMARY KEY (account_id, seller_id)
 );
 CREATE INDEX IF NOT EXISTS ix_follows_seller ON follows(seller_id);
-
 CREATE TABLE IF NOT EXISTS saved_searches (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   public_id  TEXT NOT NULL UNIQUE,

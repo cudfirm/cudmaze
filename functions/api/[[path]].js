@@ -3,6 +3,7 @@
 import * as lw from '../_lib/listing-write.js';
 import * as by from '../_lib/buyer.js';
 import * as lc from '../_lib/lifecycle.js';
+import * as msg from '../_lib/messaging.js';
 import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId, turnstileEnabled } from '../_lib/util.js';
 import * as auth from '../_lib/auth.js';
 import * as L from '../_lib/listings.js';
@@ -34,7 +35,7 @@ async function route(request, env, ctx) {
   const path = url.pathname.replace(/\/+$/, ''); const method = request.method; const q = url.searchParams;
   const isWrite = method !== 'GET' && method !== 'HEAD';
   let body = {};
-  const isUpload = method === 'POST' && path === '/api/me/uploads'; // binary body: Origin is still enforced, JSON content-type is not
+  const isUpload = method === 'POST' && (path === '/api/me/uploads' || path === '/api/me/chat-uploads'); // binary body: Origin is still enforced, JSON content-type is not
   if (isUpload) { const o = request.headers.get('Origin'); if (o && o !== url.origin) throw new HttpError(403, 'Cross-site request blocked.'); }
   else if (isWrite) { csrfCheck(request, url); body = await readJson(request); }
   const account = await auth.currentAccount(env, request);
@@ -112,6 +113,20 @@ async function route(request, env, ctx) {
   /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
   auth.requireAccount(account);
 
+  /* ── messaging ── */
+  if (path === '/api/me/chat-uploads' && method === 'POST') return json({ ok: true, ...(await msg.saveChatUpload(env, account, request)) }, 201);
+  if (path === '/api/me/conversations' && method === 'GET') return json({ ok: true, conversations: await msg.listConversations(env, account) });
+  if (path === '/api/me/conversations' && method === 'POST') return json({ ok: true, ...(await msg.startConversation(env, account, body)) }, 201);
+  if ((m = path.match(/^\/api\/me\/conversations\/([a-z0-9]{6,20})(?:\/(messages|block|report|image\/(\d{1,12})))?$/))) {
+    const [, cid, sub, mid] = m;
+    if (!sub && method === 'GET') return json({ ok: true, ...(await msg.getThread(env, account, cid, url.searchParams.get('after'))) });
+    if (sub === 'messages' && method === 'POST') return json({ ok: true, ...(await msg.sendMessage(env, account, cid, body)) }, 201);
+    if (sub === 'block' && method === 'PUT') return json({ ok: true, ...(await msg.setBlock(env, account, cid, true)) });
+    if (sub === 'block' && method === 'DELETE') return json({ ok: true, ...(await msg.setBlock(env, account, cid, false)) });
+    if (sub === 'report' && method === 'POST') return json({ ok: true, ...(await msg.reportUser(env, account, cid, body)) });
+    if (mid && method === 'GET') return await msg.chatImage(env, account, cid, Number(mid));
+  }
+
   /* ── lifecycle: notifications, renewals, dashboard ── */
   if (path === '/api/me/notifications' && method === 'GET') { await lc.sweepIfDue(env); return json({ ok: true, ...(await lc.listNotifications(env, account)) }); }
   if (path === '/api/me/notifications/read' && method === 'POST') return json(await lc.markRead(env, account, body));
@@ -152,7 +167,9 @@ async function route(request, env, ctx) {
   /* ── staff only (404 for everyone else) ── */
   if (path.startsWith('/api/admin/')) {
     lw.requireStaff(account);
-    if (path === '/api/admin/queue' && method === 'GET') return json({ ok: true, ...(await lw.adminQueue(env)) });
+    if (path === '/api/admin/queue' && method === 'GET') return json({ ok: true, ...(await lw.adminQueue(env)), userReports: await msg.userReportQueue(env), suspended: await msg.suspendedAccounts(env) });
+    if ((m = path.match(/^\/api\/admin\/user-reports\/(\d{1,12})\/resolve$/)) && method === 'POST') return json(await msg.resolveUserReport(env, account, Number(m[1]), body));
+    if ((m = path.match(/^\/api\/admin\/accounts\/([a-z0-9]{6,20})\/restore$/)) && method === 'POST') return json(await msg.restoreAccount(env, account, m[1]));
     if ((m = path.match(/^\/api\/admin\/listings\/([a-z0-9]{6,20})\/moderate$/)) && method === 'POST') return json(await lw.moderate(env, account, m[1], body));
     if ((m = path.match(/^\/api\/admin\/reports\/(\d{1,12})\/dismiss$/)) && method === 'POST') return json(await lw.dismissReport(env, account, Number(m[1])));
   }

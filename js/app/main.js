@@ -3,7 +3,8 @@ import { boot, state, subscribe } from './state.js';
 import { initShell } from './shell.js';
 import { homeView } from './views-home.js';
 import { exploreView, sectionView, listingView, sellerView, notFound } from './views-browse.js';
-import { signinView, profileView, chatsView, termsView } from './views-account.js';
+import { signinView, profileView, termsView } from './views-account.js';
+import { chatsView } from './views-chat.js';
 import { wizardView, myListingsView, adminView } from './views-sell.js';
 import { savedView, cartView, collectionView } from './views-buyer.js';
 import { notificationsView, dashboardView } from './views-life.js';
@@ -25,7 +26,7 @@ async function render() {
   else if (a === 'seller' && b) await sellerView(r, b);
   else if (a === 'signin') signinView(r);
   else if (protectedRoute) profileView(r);
-  else if (a === 'chats') chatsView(r);
+  else if (a === 'chats') await chatsView(r, b);
   else if (a === 'create') await wizardView(r, { type: b });
   else if (a === 'edit' && b) await wizardView(r, { id: b });
   else if (a === 'my-listings') await myListingsView(r);

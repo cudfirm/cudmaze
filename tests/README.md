@@ -19,7 +19,9 @@ npm test                            # all profiles;  npm run test:api | test:har
 | `life-ui` | `life-ui.test.mjs` | Chromium: bell badge, notification centre, renew from My listings, dashboards, no stray text |
 | `messaging` | `messaging.test.mjs` | 70 checks: conversations, unread/read receipts, polling, privacy between members, booking/offer/swap messages, private chat photos, blocking, reports, staff suspension and restore, rate limits |
 | `chat-ui` | `chat-ui.test.mjs` | Chromium with two people: enquiry, live updates, Seen receipts, photo, booking card, block, report |
+| `reviews` | `reviews.test.mjs` | 67 checks: who can confirm a deal, who can review, validation, averages and distribution, edit window, replies, reports, staff hide/restore, privacy |
+| `reviews-ui` | `reviews-ui.test.mjs` | Chromium: confirm in chat, post review, public ratings, seller reply, report, staff hides it |
 | `wizard` | `wizard.test.mjs` | Chromium end-to-end: seller profile -> wizard -> photo upload -> publish -> edit -> guest finds it -> another user reports it |
 | `browser` | `browser.test.mjs` | Chromium at 390/820/1360 px: routes, search, detail, create sheet, theme, no console/network errors |
 
-Set `WRANGLER_BIN` or `CHROMIUM_PATH` to use existing binaries. `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL`, `TERMII_BASE_URL`, `TURNSTILE_VERIFY_URL` are test overrides: leave them unset in production.
+The runner also does a front-end build check (esbuild) before any test, because `node --check` misses some browser-only syntax errors. Set `ESBUILD_BIN`, `WRANGLER_BIN` or `CHROMIUM_PATH` to use existing binaries. `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL`, `TERMII_BASE_URL`, `TURNSTILE_VERIFY_URL` are test overrides: leave them unset in production.

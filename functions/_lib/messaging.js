@@ -139,7 +139,14 @@ export async function getThread(env, account, convId, after) {
     messages.push({ id: m.id, mine: m.sender_id === account.id, kind: m.kind, body: m.body, imageUrl: m.image_key ? `/api/me/conversations/${c.public_id}/image/${m.id}` : null, meta, offer, createdAt: m.created_at }); }
   const blockedByMe = !!(await env.DB.prepare('SELECT 1 FROM blocks WHERE blocker_id=? AND blocked_id=?').bind(account.id, other).first());
   const canReply = !blockedByMe && !(await env.DB.prepare('SELECT 1 FROM blocks WHERE blocker_id=? AND blocked_id=?').bind(other, account.id).first()); // never says WHO blocked
-  return { id: c.public_id, other: await otherInfo(env, other), listing: briefView(await listingBrief(env, c.listing_id)), messages, otherRead, canReply, blockedByMe };
+  let deal = null, canConfirmDeal = false;
+  if (c.listing_id) { // reviews are unlocked by a deal the seller confirms; the thread tells each side where they stand
+    const l = await env.DB.prepare('SELECT sp.account_id AS owner FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id WHERE l.id=?').bind(c.listing_id).first();
+    if (l && (l.owner === account.id || l.owner === other)) { const buyer = l.owner === account.id ? other : account.id;
+      const d = await env.DB.prepare('SELECT d.public_id, (SELECT 1 FROM reviews r WHERE r.deal_id=d.id) AS reviewed FROM deals d WHERE d.listing_id=? AND d.buyer_id=?').bind(c.listing_id, buyer).first();
+      if (d) deal = { id: d.public_id, reviewed: !!d.reviewed, iAmBuyer: buyer === account.id };
+      else if (l.owner === account.id && canReply) canConfirmDeal = (await env.DB.prepare('SELECT COUNT(DISTINCT sender_id) AS n FROM messages WHERE conversation_id=?').bind(c.id).first()).n === 2; } }
+  return { id: c.public_id, other: await otherInfo(env, other), listing: briefView(await listingBrief(env, c.listing_id)), messages, otherRead, canReply, blockedByMe, deal, canConfirmDeal };
 }
 
 export async function setBlock(env, account, convId, on) {

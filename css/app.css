@@ -360,3 +360,12 @@ a.card:active{transform:scale(.985)}
 .pic{max-width:240px;width:100%;border-radius:12px;display:block}
 .composer{display:flex;gap:8px;align-items:flex-end;margin-top:8px}.composer textarea{flex:1;min-height:44px;max-height:140px;resize:vertical;border-radius:14px}
 .chip-row{display:flex;gap:8px;align-items:center;min-height:0;margin-top:6px}
+/* ── Phase 3B: reviews ── */
+.stars{display:inline-flex;gap:2px;color:#e0a800;vertical-align:middle}.stars.lg{font-size:1.3rem}.rating-line{display:inline-flex;align-items:center;gap:6px}.rating-slot{min-height:0;margin-top:4px}
+.reviews h2{margin-bottom:10px}.rv-sum{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin:10px 0 16px}.rv-big{display:grid;gap:4px;justify-items:center}.rv-big b{font-size:2.2rem;font-family:var(--font-d)}
+.rv-dist{display:grid;gap:4px}.rv-row{display:grid;grid-template-columns:28px 1fr 28px;gap:8px;align-items:center;font-size:.8rem}.rv-bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.rv-bar i{display:block;height:100%;background:#e0a800}
+.rv-list{display:grid;gap:12px}.review-card{display:grid;gap:6px;padding:14px;border-radius:var(--r);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}.review-card p{margin:0;white-space:pre-wrap;word-break:break-word}
+.rv-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.seller-reply{padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.12)}.seller-reply p{margin:4px 0 0}
+.link-btn{border:0;background:none;color:var(--ink-3);cursor:pointer;padding:4px 0;justify-self:start;font:inherit;font-size:.8rem}
+.star-pick{display:flex;gap:6px}.star-pick button{width:48px;height:48px;border-radius:12px;border:0;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-3);cursor:pointer;font-size:1.5rem}.star-pick button.on{color:#e0a800;box-shadow:inset 0 0 0 2px #e0a800}
+.banner .btn.sm{margin-left:auto}

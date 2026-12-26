@@ -4,6 +4,7 @@ import * as lw from '../_lib/listing-write.js';
 import * as by from '../_lib/buyer.js';
 import * as lc from '../_lib/lifecycle.js';
 import * as msg from '../_lib/messaging.js';
+import * as rv from '../_lib/reviews.js';
 import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId, turnstileEnabled } from '../_lib/util.js';
 import * as auth from '../_lib/auth.js';
 import * as L from '../_lib/listings.js';
@@ -93,6 +94,10 @@ async function route(request, env, ctx) {
   }
   if ((m = path.match(/^\/api\/sellers\/([a-z0-9-]{2,80})$/)) && method === 'GET') return json({ ok: true, seller: await L.sellerPublic(env, m[1]) });
 
+  /* ── public reviews ── */
+  if ((m = path.match(/^\/api\/sellers\/([a-z0-9-]{2,80})\/reviews$/)) && method === 'GET') return json({ ok: true, ...(await rv.sellerReviews(env, m[1], url.searchParams.get('page'))) });
+  if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})\/reviews$/)) && method === 'GET') return json({ ok: true, ...(await rv.listingReviews(env, m[1], url.searchParams.get('page'))) });
+
   /* ── public buyer routes: shared collections, guest cart pricing ── */
   if ((m = path.match(/^\/api\/collections\/([a-z0-9]{6,20})$/)) && method === 'GET') return json({ ok: true, collection: await by.getCollection(env, account, m[1]) });
   if (path === '/api/cart/quote' && method === 'POST') {
@@ -112,6 +117,15 @@ async function route(request, env, ctx) {
 
   /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
   auth.requireAccount(account);
+
+  /* ── deals + reviews ── */
+  if (path === '/api/me/deals' && method === 'GET') return json({ ok: true, deals: await rv.myDeals(env, account) });
+  if (path === '/api/me/deals' && method === 'POST') return json({ ok: true, ...(await rv.confirmDeal(env, account, String(body.conversationId || ''))) }, 201);
+  if ((m = path.match(/^\/api\/me\/deals\/([a-z0-9]{6,20})$/)) && method === 'GET') return json({ ok: true, deal: await rv.getDeal(env, account, m[1]) });
+  if (path === '/api/me/reviews' && method === 'GET') return json({ ok: true, ...(await rv.myReviews(env, account)) });
+  if (path === '/api/me/reviews' && method === 'POST') return json({ ok: true, ...(await rv.createReview(env, account, body)) }, 201);
+  if ((m = path.match(/^\/api\/me\/reviews\/([a-z0-9]{6,20})(?:\/(reply))?$/))) { if (!m[2] && method === 'PUT') return json({ ok: true, ...(await rv.updateReview(env, account, m[1], body)) }); if (m[2] && method === 'POST') return json({ ok: true, ...(await rv.replyToReview(env, account, m[1], body)) }); }
+  if ((m = path.match(/^\/api\/reviews\/([a-z0-9]{6,20})\/report$/)) && method === 'POST') return json({ ok: true, ...(await rv.reportReview(env, account, m[1], body)) });
 
   /* ── messaging ── */
   if (path === '/api/me/chat-uploads' && method === 'POST') return json({ ok: true, ...(await msg.saveChatUpload(env, account, request)) }, 201);
@@ -167,7 +181,8 @@ async function route(request, env, ctx) {
   /* ── staff only (404 for everyone else) ── */
   if (path.startsWith('/api/admin/')) {
     lw.requireStaff(account);
-    if (path === '/api/admin/queue' && method === 'GET') return json({ ok: true, ...(await lw.adminQueue(env)), userReports: await msg.userReportQueue(env), suspended: await msg.suspendedAccounts(env) });
+    if (path === '/api/admin/queue' && method === 'GET') return json({ ok: true, ...(await lw.adminQueue(env)), userReports: await msg.userReportQueue(env), suspended: await msg.suspendedAccounts(env), reviewReports: await rv.reviewReportQueue(env) });
+    if ((m = path.match(/^\/api\/admin\/reviews\/([a-z0-9]{6,20})\/moderate$/)) && method === 'POST') return json(await rv.moderateReview(env, account, m[1], body));
     if ((m = path.match(/^\/api\/admin\/user-reports\/(\d{1,12})\/resolve$/)) && method === 'POST') return json(await msg.resolveUserReport(env, account, Number(m[1]), body));
     if ((m = path.match(/^\/api\/admin\/accounts\/([a-z0-9]{6,20})\/restore$/)) && method === 'POST') return json(await msg.restoreAccount(env, account, m[1]));
     if ((m = path.match(/^\/api\/admin\/listings\/([a-z0-9]{6,20})\/moderate$/)) && method === 'POST') return json(await lw.moderate(env, account, m[1], body));

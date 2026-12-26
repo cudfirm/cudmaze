@@ -8,6 +8,7 @@ import { chatsView } from './views-chat.js';
 import { wizardView, myListingsView, adminView } from './views-sell.js';
 import { savedView, cartView, collectionView } from './views-buyer.js';
 import { notificationsView, dashboardView } from './views-life.js';
+import { reviewView } from './views-reviews.js';
 import { openCreateSheet, skeletons } from './ui.js';
 
 const view = document.getElementById('view'); let cleanup = null; let renderToken = 0; let lastRoute = '';
@@ -31,6 +32,7 @@ async function render() {
   else if (a === 'edit' && b) await wizardView(r, { id: b });
   else if (a === 'my-listings') await myListingsView(r);
   else if (a === 'admin') await adminView(r);
+  else if (a === 'review' && b) await reviewView(r, b);
   else if (a === 'notifications') await notificationsView(r);
   else if (a === 'dashboard') await dashboardView(r);
   else if (a === 'saved') await savedView(r);

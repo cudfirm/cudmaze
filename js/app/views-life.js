@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { state } from './state.js';
 import { saved } from './saved.js';
 import { emptyState, skeletons } from './ui.js';
+import { reviewsPanel } from './views-reviews.js';
 
 const KIND_ICON = { expiry_soon: ['clock-history', 'warn'], expired: ['hourglass-bottom', 'bad'], renewed: ['arrow-repeat', 'ok'], moderation: ['shield-check', 'warn'], search_match: ['bell', 'info'], new_listing: ['stars', 'info'] };
 export const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) return `${Math.floor(s / 3600)} h ago`; if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`; return dateText(t); };
@@ -37,5 +38,6 @@ export async function dashboardView(root) {
     (t.expiring || t.expired) ? h('div', { class: 'banner warn' }, icon('clock-history'), h('div', null, `${t.expiring + t.expired} listing${t.expiring + t.expired === 1 ? ' needs' : 's need'} renewing. `, h('a', { href: '#/my-listings' }, 'Open My listings'))) : null,
     h('section', { class: 'card dpanel' }, h('h2', null, 'Views, last 14 days'), h('div', { class: 'bars', role: 'img', 'aria-label': `Views per day: ${s.viewsByDay.map((x) => x.views).join(', ')}` }, s.viewsByDay.map((x) => h('div', { class: 'bar', title: `${x.day}: ${x.views}` }, h('i', { style: { height: Math.round((x.views / max) * 100) + '%' } }), h('small', null, x.day.slice(8))))), h('p', { class: 'note' }, 'Counts one view per visitor per half hour.')),
     h('section', { class: 'card dpanel' }, h('h2', null, 'Your listings'), s.perListing.length ? h('div', { class: 'perl' }, s.perListing.map((l) => h('a', { class: 'perl-row', href: '#/listing/' + l.id }, h('b', null, l.title), h('span', { class: 'note' }, `${l.views} views · ${l.favourites} saved · ${l.inCarts} in carts`), h('span', { class: `st st-${['active', 'expiring_soon'].includes(l.status) ? 'ok' : l.status === 'expired' ? 'off' : 'warn'}` }, l.status === 'active' ? `Live · ${timeLeft(l.expiresAt)}` : l.status.replace(/_/g, ' '))))) : h('p', { class: 'note' }, 'No published listings yet.')),
-    h('p', { class: 'note' }, 'Enquiries, orders, bookings, advertising and payment history will appear here as those features arrive.'));
+    reviewsPanel(),
+    h('p', { class: 'note' }, 'Orders, bookings, advertising and payment history will appear here as those features arrive.'));
 }

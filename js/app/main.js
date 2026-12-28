@@ -9,6 +9,7 @@ import { wizardView, myListingsView, adminView } from './views-sell.js';
 import { savedView, cartView, collectionView } from './views-buyer.js';
 import { notificationsView, dashboardView } from './views-life.js';
 import { reviewView } from './views-reviews.js';
+import { ticketsView, eventDeskView } from './views-special.js';
 import { openCreateSheet, skeletons } from './ui.js';
 
 const view = document.getElementById('view'); let cleanup = null; let renderToken = 0; let lastRoute = '';
@@ -33,6 +34,8 @@ async function render() {
   else if (a === 'my-listings') await myListingsView(r);
   else if (a === 'admin') await adminView(r);
   else if (a === 'review' && b) await reviewView(r, b);
+  else if (a === 'tickets') await ticketsView(r);
+  else if (a === 'events' && b) await eventDeskView(r, b);
   else if (a === 'notifications') await notificationsView(r);
   else if (a === 'dashboard') await dashboardView(r);
   else if (a === 'saved') await savedView(r);
@@ -46,5 +49,5 @@ async function render() {
 }
 window.addEventListener('hashchange', render);
 await boot(); initShell(); await render();
-let lastAcct = state.account?.id; subscribe(() => { const id = state.account?.id; if (id !== lastAcct) { lastAcct = id; if (['profile', 'signin', 'chats', 'create', 'edit', 'my-listings', 'admin', 'saved', 'cart', 'notifications', 'dashboard'].includes(location.hash.replace(/^#\/?/, '').split(/[/?]/)[0])) render(); } });
+let lastAcct = state.account?.id; subscribe(() => { const id = state.account?.id; if (id !== lastAcct) { lastAcct = id; if (['profile', 'signin', 'chats', 'create', 'edit', 'my-listings', 'admin', 'saved', 'cart', 'notifications', 'dashboard', 'tickets'].includes(location.hash.replace(/^#\/?/, '').split(/[/?]/)[0])) render(); } });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

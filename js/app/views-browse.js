@@ -7,6 +7,7 @@ import { reportSheet } from './views-sell.js';
 import { buyerBlock, followButton, saveSearchButton } from './views-buyer.js';
 import { contactButton, messageButton } from './views-chat.js';
 import { reviewsSection, ratingSlot } from './views-reviews.js';
+import { detailsBlock } from './views-special.js';
 
 const TYPES = [['sale', 'For sale'], ['rent', 'Rent'], ['lease', 'Lease'], ['hire', 'Hire'], ['booking', 'Book'], ['exchange', 'Swap'], ['free', 'Free'], ['wanted', 'Wanted']];
 
@@ -96,6 +97,7 @@ export async function listingView(root, id) {
   const parts = [h('div', { class: 'crumbs' }, h('a', { href: '#/' }, 'Home'), '›', h('a', { href: `#/explore?category=${L.category.slug}` }, L.category.name), '›', h('span', null, L.title)), h('div', { class: 'detail' }, gal, buy, about)];
   if (L.moreFromSeller.length) parts.push(h('section', { class: 'section' }, h('div', { class: 'sec-head' }, h('h2', null, `More from ${L.seller.name}`), h('a', { class: 'more', href: `#/seller/${L.seller.slug}` }, 'View shop', icon('arrow-right'))), h('div', { class: 'row' }, L.moreFromSeller.map((i) => listingCard(i, { row: true })))));
   if (L.similar.length) parts.push(h('section', { class: 'section' }, h('div', { class: 'sec-head' }, h('h2', null, 'Similar listings')), h('div', { class: 'row' }, L.similar.map((i) => listingCard(i, { row: true })))));
+  const special = detailsBlock(L); if (special) parts.push(special);
   parts.push(h('section', { class: 'section' }, reviewsSection({ listingId: L.id })));
   root.append(h('div', { class: 'wrap view-in' }, parts));
 }

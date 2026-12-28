@@ -31,8 +31,8 @@ await sp.waitForSelector('.msg.theirs:has-text("Friday")', { timeout: 12000 }); 
 
 console.log('▸ photo');
 await bp.setInputFiles('#chat-file', { name: 'pic.png', mimeType: 'image/png', buffer: PNG }); await bp.waitForSelector('.chip-row .st-ok'); await bp.fill('.composer textarea', 'Here is the place'); await bp.click('.composer button[type=submit]'); await bp.waitForSelector('.msg.mine img.pic');
-ok(await bp.locator('.msg.mine img.pic').evaluate((i) => i.complete && i.naturalWidth > 0), 'photo uploaded, sent and rendered for the sender');
-await sp.waitForSelector('.msg.theirs img.pic', { timeout: 12000 }); ok(await sp.locator('.msg.theirs img.pic').evaluate((i) => i.complete && i.naturalWidth > 0), 'recipient can see the private photo');
+await bp.waitForFunction(() => { const i = document.querySelector('.msg.mine img.pic'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => ok(true, 'photo uploaded, sent and rendered for the sender'), () => ok(false, 'photo uploaded, sent and rendered for the sender'));
+await sp.waitForSelector('.msg.theirs img.pic', { timeout: 12000 }); await sp.waitForFunction(() => { const i = document.querySelector('.msg.theirs img.pic'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => ok(true, 'recipient can see the private photo'), () => ok(false, 'recipient can see the private photo'));
 
 console.log('▸ booking request');
 await bp.goto(B + '/#/listing/' + LR); await bp.waitForSelector('button:has-text("Ask or request booking")'); await bp.click('button:has-text("Ask or request booking")'); await bp.waitForSelector('.sheet.on button:has-text("Request a booking")'); await bp.click('.sheet.on button:has-text("Request a booking")');

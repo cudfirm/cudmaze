@@ -45,6 +45,7 @@ function cleanDetails(type, catSlug, d = {}, publish) {
     out.venue = clean(d.venue, 150); out.bookingDetails = clean(d.bookingDetails, 600);
     if (d.eventDate) { need(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(d.eventDate), 'Event date is invalid.'); out.eventDate = d.eventDate; }
     out.ticketTypes = (Array.isArray(d.ticketTypes) ? d.ticketTypes : []).slice(0, 5).map((t) => ({ name: clean(t?.name, 60), priceKobo: kobo(t?.priceNaira) ?? 0, quantity: int(t?.quantity, 1, 1_000_000) || 0 })).filter((t) => t.name);
+    need(new Set(out.ticketTypes.map((t) => t.name.toLowerCase())).size === out.ticketTypes.length, 'Each ticket type needs a different name.');
     if (publish) {
       need(out.eventDate && out.venue, 'Events need a date and a venue.');
       need(new Date(out.eventDate).getTime() > Date.now() - DAY * 1000, 'The event date cannot be in the past.');
@@ -57,6 +58,12 @@ function cleanDetails(type, catSlug, d = {}, publish) {
     out.confidentiality = oneOf(d.confidentiality, ['public', 'on_request', 'nda']) || 'on_request';
     out.publicSummaryOnly = true; // the public page shows only what the seller typed in the description; sensitive material is shared via chat later
     if (publish) need(out.ownershipDeclared, 'You must confirm that you own, or are authorised to offer, this idea or business.');
+  }
+  if (catSlug === 'ideas-opportunities' && type === 'wanted') { // Make It Happen: a project looking for people
+    out.needs = (Array.isArray(d.needs) ? d.needs : []).filter((x) => ['partners', 'investors', 'sponsors', 'volunteers', 'contributors'].includes(x)).slice(0, 5);
+    out.roles = (Array.isArray(d.roles) ? d.roles : String(d.roles || '').split('\n')).map((x) => clean(x, 80)).filter(Boolean).slice(0, 8);
+    out.stage = oneOf(d.stage, ['idea', 'prototype', 'launched']) || 'idea';
+    if (publish) need(out.needs.length || out.roles.length, 'Say who you are looking for: tick at least one need or list a role.');
   }
   return out;
 }
@@ -178,7 +185,7 @@ export async function removeListing(env, account, publicId) {
 }
 
 export async function myListings(env, account) {
-  const rows = await env.DB.prepare(`SELECT l.public_id, l.title, l.listing_type, l.status, l.moderation, l.moderation_note, l.price_kobo, l.price_unit, l.expires_at, l.published_at, l.views, l.updated_at, c.name AS cat_name,
+  const rows = await env.DB.prepare(`SELECT l.public_id, l.title, l.listing_type, l.status, l.moderation, l.moderation_note, l.price_kobo, l.price_unit, l.expires_at, l.published_at, l.views, l.updated_at, c.name AS cat_name, c.slug AS cat_slug,
       (SELECT i.path FROM listing_images i WHERE i.listing_id=l.id ORDER BY i.sort_order, i.id LIMIT 1) AS cover, (SELECT i.storage FROM listing_images i WHERE i.listing_id=l.id ORDER BY i.sort_order, i.id LIMIT 1) AS cover_storage
     FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id JOIN categories c ON c.id=l.category_id WHERE sp.account_id=? ORDER BY l.updated_at DESC LIMIT 200`).bind(account.id).all();
   return rows.results;

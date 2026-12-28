@@ -51,7 +51,10 @@ async function ownLiveListing(env, account, publicId) {
 }
 async function cleanMeta(env, account, kind, meta, listing) {
   meta = meta && typeof meta === 'object' ? meta : {}; const out = {};
-  if (kind === 'booking_request') {
+  if (kind === 'booking_request' && listing && listing.cat_slug === 'events-tickets') { // ticket request for an event
+    const types = parse(listing.details, {}).ticketTypes || []; const t = types.find((x) => x.name === String(meta.ticketType || '')); need(t, 'Choose one of the ticket types.');
+    const q = Number(meta.quantity); need(Number.isInteger(q) && q >= 1 && q <= 10, 'Ask for between 1 and 10 tickets.'); out.ticketType = t.name; out.quantity = q; out.note = text(meta.note).slice(0, 500);
+  } else if (kind === 'booking_request') {
     need(listing && BOOKABLE.includes(listing.listing_type), 'Booking requests are for rentals, hire and bookable services.');
     if (meta.date) { need(/^\d{4}-\d{2}-\d{2}$/.test(meta.date) && new Date(meta.date + 'T23:59:59Z').getTime() >= Date.now(), 'Choose a date that is today or later.'); out.date = meta.date; }
     out.time = clean(meta.time, 20); out.duration = clean(meta.duration, 40); out.note = text(meta.note).slice(0, 500);
@@ -60,7 +63,7 @@ async function cleanMeta(env, account, kind, meta, listing) {
     need(listing && listing.listing_type === (kind === 'offer' ? 'wanted' : 'exchange'), kind === 'offer' ? 'Offers are for Wanted requests.' : 'Swap offers are for Swap It listings.');
     if (meta.offerListingId) { const o = await ownLiveListing(env, account, String(meta.offerListingId)); out.offerListingId = o.public_id; } else if (kind === 'swap_offer') need(false, 'Pick one of your listings to offer in the swap.');
     if (meta.priceNaira != null && meta.priceNaira !== '') { const n = Number(meta.priceNaira); need(Number.isFinite(n) && n >= 0 && n < 1e11, 'Offer price must be a valid amount.'); out.priceKobo = Math.round(n * 100); }
-  } else if (kind === 'enquiry') { need(!!listing, 'An enquiry needs a listing.'); }
+  } else if (kind === 'enquiry') { need(!!listing, 'An enquiry needs a listing.'); if (meta.role) out.role = clean(meta.role, 80); }
   return out;
 }
 const preview = (kind, body, image) => (body ? body.slice(0, 80) : image ? '📷 Photo' : LABEL[kind] || 'Message');
@@ -76,7 +79,7 @@ export async function startConversation(env, account, b) {
   need(await rateLimit(env, `conv:${account.id}`, 20, 86400), 'You have started a lot of conversations today. Please try again tomorrow.', 429);
   let listing = null, other = null;
   if (b.listingId) {
-    listing = await env.DB.prepare(`SELECT l.id, l.public_id, l.title, l.listing_type, sp.account_id AS owner FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id JOIN categories c ON c.id=l.category_id WHERE l.public_id=? AND ${PUBLIC_WHERE}`).bind(String(b.listingId), nowSec()).first();
+    listing = await env.DB.prepare(`SELECT l.id, l.public_id, l.title, l.listing_type, l.details, c.slug AS cat_slug, sp.account_id AS owner FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id JOIN categories c ON c.id=l.category_id WHERE l.public_id=? AND ${PUBLIC_WHERE}`).bind(String(b.listingId), nowSec()).first();
     need(listing, 'That listing is no longer available.', 404); other = listing.owner;
   } else if (b.sellerSlug) {
     const s = await env.DB.prepare(`SELECT account_id FROM seller_profiles WHERE slug=? AND status='active'`).bind(String(b.sellerSlug)).first(); need(s, 'Seller not found.', 404); other = s.account_id;
@@ -146,7 +149,10 @@ export async function getThread(env, account, convId, after) {
       const d = await env.DB.prepare('SELECT d.public_id, (SELECT 1 FROM reviews r WHERE r.deal_id=d.id) AS reviewed FROM deals d WHERE d.listing_id=? AND d.buyer_id=?').bind(c.listing_id, buyer).first();
       if (d) deal = { id: d.public_id, reviewed: !!d.reviewed, iAmBuyer: buyer === account.id };
       else if (l.owner === account.id && canReply) canConfirmDeal = (await env.DB.prepare('SELECT COUNT(DISTINCT sender_id) AS n FROM messages WHERE conversation_id=?').bind(c.id).first()).n === 2; } }
-  return { id: c.public_id, other: await otherInfo(env, other), listing: briefView(await listingBrief(env, c.listing_id)), messages, otherRead, canReply, blockedByMe, deal, canConfirmDeal };
+  let event = null;
+  if (c.listing_id) { const e = await env.DB.prepare(`SELECT l.public_id, l.details, sp.account_id AS owner, cc.slug AS cat FROM listings l JOIN seller_profiles sp ON sp.id=l.seller_id JOIN categories cc ON cc.id=l.category_id WHERE l.id=?`).bind(c.listing_id).first();
+    if (e && e.cat === 'events-tickets' && e.owner === account.id) event = { id: e.public_id, ticketTypes: (parse(e.details, {}).ticketTypes || []).map((t) => t.name) }; } // only the organiser is offered "issue tickets"
+  return { id: c.public_id, other: await otherInfo(env, other), listing: briefView(await listingBrief(env, c.listing_id)), messages, otherRead, canReply, blockedByMe, deal, canConfirmDeal, event };
 }
 
 export async function setBlock(env, account, convId, on) {

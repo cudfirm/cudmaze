@@ -369,3 +369,11 @@ a.card:active{transform:scale(.985)}
 .link-btn{border:0;background:none;color:var(--ink-3);cursor:pointer;padding:4px 0;justify-self:start;font:inherit;font-size:.8rem}
 .star-pick{display:flex;gap:6px}.star-pick button{width:48px;height:48px;border-radius:12px;border:0;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-3);cursor:pointer;font-size:1.5rem}.star-pick button.on{color:#e0a800;box-shadow:inset 0 0 0 2px #e0a800}
 .banner .btn.sm{margin-left:auto}
+/* ── Phase 3C: special sections ── */
+.card-stars{display:flex;align-items:center;gap:2px;font-size:.78rem;font-weight:700;color:#8a6200;margin-top:2px}.card-stars i{color:#e0a800}.card-stars span{color:var(--ink-3);font-weight:600}
+.dblocks{display:grid;gap:12px;margin:14px 0}.dblock{padding:14px;display:grid;gap:8px}.dblock h2{margin:0 0 4px;font-size:1.05rem}
+.fact{display:grid;grid-template-columns:minmax(90px,130px) 1fr;gap:10px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}.fact:first-of-type{border-top:0}.fact>span{color:var(--ink-2);font-size:.85rem;font-weight:600}.fact b{font-weight:700}
+.tags{display:flex;gap:6px;flex-wrap:wrap}.tag{padding:4px 10px;border-radius:999px;background:rgba(127,127,127,.15);font-size:.8rem;font-weight:700}.roles{margin:0;padding-left:18px}.links{display:grid;gap:4px}.links a{word-break:break-all}
+.tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}.ticket{padding:14px;display:grid;gap:10px;justify-items:center;text-align:center}.ticket.used,.ticket.cancelled{opacity:.6}.tk-top{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;text-align:left}
+.qr-wrap{background:#fff;border-radius:14px;padding:6px;line-height:0}.qr{width:min(220px,64vw);height:auto;image-rendering:pixelated}.tk-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.1rem;font-weight:800;letter-spacing:.06em}
+.checkres{display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;font-weight:800;margin-top:10px}

@@ -5,6 +5,7 @@ import * as by from '../_lib/buyer.js';
 import * as lc from '../_lib/lifecycle.js';
 import * as msg from '../_lib/messaging.js';
 import * as rv from '../_lib/reviews.js';
+import * as sp from '../_lib/special.js';
 import { json, fail, clean, csrfCheck, readJson, HttpError, nowSec, rateLimit, sha256, clientIp, shortId, turnstileEnabled } from '../_lib/util.js';
 import * as auth from '../_lib/auth.js';
 import * as L from '../_lib/listings.js';
@@ -73,17 +74,17 @@ async function route(request, env, ctx) {
 
   /* ── public catalogue ── */
   if (path === '/api/categories' && method === 'GET') return json({ ok: true, categories: await L.categoriesWithCounts(env) });
-  if (path === '/api/home' && method === 'GET') return json({ ok: true, ...(await L.homeFeed(env, clean(q.get('city'), 60))) });
+  if (path === '/api/home' && method === 'GET') return json(await sp.addRatings(env, { ok: true, ...(await L.homeFeed(env, clean(q.get('city'), 60))) }));
   if (path === '/api/listings' && method === 'GET') {
     const ids = (q.get('ids') || '').split(',').map((s) => s.trim()).filter((s) => /^[a-z0-9-]{3,80}$/.test(s)).slice(0, 24);
     const num = (k) => (q.get(k) !== null && q.get(k) !== '' ? Number(q.get(k)) : NaN);
-    return json({ ok: true, ...(await L.search(env, {
+    return json(await sp.addRatings(env, { ok: true, ...(await L.search(env, {
       q: q.get('q'), category: q.get('category'), sub: q.get('sub'), city: q.get('city'), seller: q.get('seller'), sort: q.get('sort'),
       types: (q.get('type') || '').split(',').filter(Boolean), ids: q.get('ids') ? ids : null, limit: q.get('limit'), page: q.get('page'), minPrice: num('min'), maxPrice: num('max'),
-    })) });
+    })) }));
   }
   let m;
-  if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})$/)) && method === 'GET') return json({ ok: true, listing: await L.detail(env, m[1], account) });
+  if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})$/)) && method === 'GET') { const d = await L.detail(env, m[1], account); if (d.category?.slug === 'events-tickets') d.ticketAvailability = await sp.ticketAvailability(env, d.id, d.details?.ticketTypes); return json({ ok: true, listing: d }); }
   if ((m = path.match(/^\/api\/listings\/([a-z0-9-]{3,80})\/view$/)) && method === 'POST') {
     const ip = await sha256(clientIp(request));
     if (await rateLimit(env, `view:${m[1]}:${ip}`, 1, 1800)) {
@@ -117,6 +118,13 @@ async function route(request, env, ctx) {
 
   /* ── everything below needs a signed-in account; ownership is always taken from the session, never from the request ── */
   auth.requireAccount(account);
+
+  /* ── event desk, tickets, responses ── */
+  if (path === '/api/me/tickets' && method === 'GET') return json({ ok: true, tickets: await sp.myTickets(env, account) });
+  if ((m = path.match(/^\/api\/me\/events\/([a-z0-9]{6,20})\/(desk|checkin)$/))) { if (m[2] === 'desk' && method === 'GET') return json({ ok: true, ...(await sp.eventDesk(env, account, m[1])) }); if (m[2] === 'checkin' && method === 'POST') return json({ ok: true, ...(await sp.checkIn(env, account, m[1], body.code)) }); }
+  if ((m = path.match(/^\/api\/me\/tickets\/([a-z0-9]{6,20})\/cancel$/)) && method === 'POST') return json({ ok: true, ...(await sp.cancelTicket(env, account, m[1])) });
+  if ((m = path.match(/^\/api\/me\/conversations\/([a-z0-9]{6,20})\/tickets$/)) && method === 'POST') return json({ ok: true, ...(await sp.issueTickets(env, account, m[1], body)) }, 201);
+  if ((m = path.match(/^\/api\/me\/listings\/([a-z0-9]{6,20})\/responses$/)) && method === 'GET') return json({ ok: true, responses: await sp.responsesFor(env, account, m[1]) });
 
   /* ── deals + reviews ── */
   if (path === '/api/me/deals' && method === 'GET') return json({ ok: true, deals: await rv.myDeals(env, account) });

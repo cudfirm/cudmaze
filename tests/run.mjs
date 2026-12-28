@@ -24,6 +24,8 @@ const PROFILES = [
   { name: 'chat-ui', script: 'tests/chat-ui.test.mjs', env: PROVIDERS },
   { name: 'reviews', script: 'tests/reviews.test.mjs', env: PROVIDERS },
   { name: 'reviews-ui', script: 'tests/reviews-ui.test.mjs', env: PROVIDERS },
+  { name: 'special', script: 'tests/special.test.mjs', env: PROVIDERS },
+  { name: 'special-ui', script: 'tests/special-ui.test.mjs', env: PROVIDERS },
   { name: 'hardening', script: 'tests/hardening.test.mjs', env: { ...PROVIDERS, TURNSTILE_SECRET: 'ts-secret', TURNSTILE_SITE_KEY: 'ts-site', TURNSTILE_VERIFY_URL: MOCK + '/siteverify', OTP_DAILY_CAP: '2' } },
   { name: 'unconfigured', script: 'tests/hardening.test.mjs', env: {} },
   { name: 'wizard', script: 'tests/wizard.test.mjs', env: PROVIDERS },
@@ -33,7 +35,7 @@ const PROFILES = [
 const kill = (c) => { try { process.platform === 'win32' ? execSync(`taskkill /pid ${c.pid} /T /F`, { stdio: 'ignore' }) : process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} } };
 let failed = 0;
 // Front-end build check first: esbuild parses the browser code the way a browser does (stricter than `node --check`).
-try { const out = join(mkdtempSync(join(tmpdir(), 'cudmaze-build-')), 'main.js'); execSync(`${process.env.ESBUILD_BIN || 'npx esbuild'} js/app/main.js --bundle --format=esm --outfile="${out}"`, { cwd: root, stdio: 'pipe' }); console.log('front-end build check: ok'); }
+try { const out = join(mkdtempSync(join(tmpdir(), 'cudmaze-build-')), 'main.js'); execSync(`${process.env.ESBUILD_BIN || 'npx esbuild'} js/app/main.js --bundle --format=esm --outfile="${out}"`, { cwd: root, stdio: 'pipe' }); console.log('front-end build check: ok'); execSync(`${process.env.ESBUILD_BIN || 'npx esbuild'} "functions/api/[[path]].js" --bundle --format=esm --platform=neutral --outfile="${out}.fn.js"`, { cwd: root, stdio: 'pipe' }); console.log('server build check: ok'); }
 catch (e) { console.log('front-end build check FAILED:\n' + (e.stdout || '') + (e.stderr || '')); process.exit(1); }
 for (const p of PROFILES) {
   const dir = mkdtempSync(join(tmpdir(), 'cudmaze-test-')), state = join(dir, 'd1'), cfg = join(dir, 'wrangler.test.toml');

@@ -58,7 +58,7 @@ export function listingCard(it, { feat = false, row = false } = {}) {
       h('div', { class: 'ph' }, it.image && h('img', { src: it.image, alt: '', loading: 'lazy', decoding: 'async', width: 600, height: 450 }),
         h('span', { class: `badge t-${it.type}` }, it.typeLabel), soon && h('span', { class: 'badge soon' }, 'Ending soon')),
       h('div', { class: 'body' }, h('div', { class: 'price' }, priceText(it.price, it.type), it.price?.compareAtKobo ? h('s', null, '₦' + Math.round(it.price.compareAtKobo / 100).toLocaleString('en-NG')) : null),
-        h('h3', null, it.title), h('div', { class: 'meta' }, sub))),
+        h('h3', null, it.title), h('div', { class: 'meta' }, sub), it.rating ? h('div', { class: 'card-stars', 'aria-label': `${it.rating.average} out of 5 from ${it.rating.count} review${it.rating.count === 1 ? '' : 's'}` }, icon('star-fill'), ` ${it.rating.average.toFixed(1)} `, h('span', null, `(${it.rating.count})`)) : null)),
     heartButton(it.id));
 }
 export const mosaic = (items) => h('div', { class: 'mosaic' }, items.map((it, i) => listingCard(it, { feat: i % 9 === 0 && items.length > 5 })));

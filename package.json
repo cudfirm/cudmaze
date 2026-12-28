@@ -14,6 +14,8 @@
     "test:chat-ui": "node tests/run.mjs chat-ui",
     "test:reviews": "node tests/run.mjs reviews",
     "test:reviews-ui": "node tests/run.mjs reviews-ui",
+    "test:special": "node tests/run.mjs special",
+    "test:special-ui": "node tests/run.mjs special-ui",
     "test:wizard": "node tests/run.mjs wizard",
     "test:browser": "node tests/run.mjs browser",
     "test:hardening": "node tests/run.mjs hardening",

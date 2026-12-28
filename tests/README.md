@@ -21,6 +21,8 @@ npm test                            # all profiles;  npm run test:api | test:har
 | `chat-ui` | `chat-ui.test.mjs` | Chromium with two people: enquiry, live updates, Seen receipts, photo, booking card, block, report |
 | `reviews` | `reviews.test.mjs` | 67 checks: who can confirm a deal, who can review, validation, averages and distribution, edit window, replies, reports, staff hide/restore, privacy |
 | `reviews-ui` | `reviews-ui.test.mjs` | Chromium: confirm in chat, post review, public ratings, seller reply, report, staff hides it |
+| `special` | `special.test.mjs` | 57 checks: ticket requests, issuing and capacity, wallet privacy, check-in (single use, concurrency), cancelling, Make It Happen details, responses list, ratings on cards |
+| `special-ui` | `special-ui.test.mjs` | Chromium: event page, request, issue, wallet with QR, check-in, project section, offer to help, responses |
 | `wizard` | `wizard.test.mjs` | Chromium end-to-end: seller profile -> wizard -> photo upload -> publish -> edit -> guest finds it -> another user reports it |
 | `browser` | `browser.test.mjs` | Chromium at 390/820/1360 px: routes, search, detail, create sheet, theme, no console/network errors |
 
